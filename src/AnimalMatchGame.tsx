@@ -360,20 +360,20 @@ class Sfx {
   /** Music-box / celesta like note: sine fundamental + soft bell partials. */
   musicBox(f: number, at: number, vol = 0.09, dur = 0.5): void {
     this.tone({ f, at, dur, type: "sine", vol, attack: 0.006, lp: 5000 });
-    this.tone({ f: f * 2, at, dur: dur * 0.55, type: "sine", vol: vol * 0.28, attack: 0.004 });
-    this.tone({ f: f * 4.02, at, dur: dur * 0.25, type: "sine", vol: vol * 0.08, attack: 0.003 });
+    this.tone({ f: f * 2, at, dur: dur * 0.62, type: "sine", vol: vol * 0.28, attack: 0.004 });
+    this.tone({ f: f * 4.02, at, dur: dur * 0.32, type: "sine", vol: vol * 0.08, attack: 0.003 });
   }
 
   /** Tiny fairy wind-chime sparkle. */
   chime(f: number, at: number, vol = 0.035): void {
-    this.tone({ f, at, dur: 0.42, type: "sine", vol, attack: 0.004 });
-    this.tone({ f: f * 2.76, at, dur: 0.22, type: "sine", vol: vol * 0.35, attack: 0.003 });
+    this.tone({ f, at, dur: 0.58, type: "sine", vol, attack: 0.004 });
+    this.tone({ f: f * 2.76, at, dur: 0.32, type: "sine", vol: vol * 0.35, attack: 0.003 });
   }
 
-  /** Soft bubble "啵/噗叽": quick downward-then-up pitch blip with a rounded body. */
+  /** Soft bubble "啵/噗叽": slightly slower downward-then-up pitch blip with a rounded body. */
   bubble(f: number, at: number, vol = 0.12): void {
-    this.tone({ f: f * 0.7, mid: f * 1.35, to: f * 0.95, at, dur: 0.13, type: "sine", vol, attack: 0.008, lp: 2600 });
-    this.tone({ f: f * 1.6, to: f * 2.2, at: at + 0.02, dur: 0.08, type: "sine", vol: vol * 0.25, attack: 0.006 });
+    this.tone({ f: f * 0.7, mid: f * 1.35, to: f * 0.95, at, dur: 0.2, type: "sine", vol, attack: 0.012, lp: 2600 });
+    this.tone({ f: f * 1.6, to: f * 2.2, at: at + 0.03, dur: 0.12, type: "sine", vol: vol * 0.25, attack: 0.008 });
   }
 
   // ---------- cute animal voices ----------
@@ -384,20 +384,20 @@ class Sfx {
     if (!ctx || !out || this.muted) return;
     try {
       const t0 = ctx.currentTime + at;
-      const dur = 0.46;
+      const dur = 0.52;
       const src = ctx.createOscillator();
       src.type = "sawtooth";
-      // pitch: light start -> rounded rise -> soft tail
+      // pitch: soft start -> rounded rise -> hold -> gentle fall
       src.frequency.setValueAtTime(560, t0);
-      src.frequency.exponentialRampToValueAtTime(640, t0 + 0.07);
-      src.frequency.exponentialRampToValueAtTime(880, t0 + 0.2);
-      src.frequency.exponentialRampToValueAtTime(760, t0 + 0.34);
+      src.frequency.exponentialRampToValueAtTime(640, t0 + 0.09);
+      src.frequency.exponentialRampToValueAtTime(880, t0 + 0.22);
+      src.frequency.exponentialRampToValueAtTime(820, t0 + 0.34);
       src.frequency.exponentialRampToValueAtTime(690, t0 + dur);
       const vib = ctx.createOscillator();
       const vibG = ctx.createGain();
       vib.frequency.value = 5.5;
       vibG.gain.setValueAtTime(0, t0);
-      vibG.gain.linearRampToValueAtTime(14, t0 + 0.25);
+      vibG.gain.linearRampToValueAtTime(14, t0 + 0.28);
       vib.connect(vibG);
       vibG.connect(src.frequency);
       // formants sweeping from "ee" toward "ah-ow" give the vowel of a meow
@@ -405,13 +405,13 @@ class Sfx {
       f1.type = "bandpass";
       f1.Q.value = 4.5;
       f1.frequency.setValueAtTime(700, t0);
-      f1.frequency.exponentialRampToValueAtTime(1150, t0 + 0.2);
+      f1.frequency.exponentialRampToValueAtTime(1150, t0 + 0.22);
       f1.frequency.exponentialRampToValueAtTime(760, t0 + dur);
       const f2 = ctx.createBiquadFilter();
       f2.type = "bandpass";
       f2.Q.value = 5;
       f2.frequency.setValueAtTime(2100, t0);
-      f2.frequency.exponentialRampToValueAtTime(2500, t0 + 0.2);
+      f2.frequency.exponentialRampToValueAtTime(2500, t0 + 0.22);
       f2.frequency.exponentialRampToValueAtTime(1900, t0 + dur);
       const g2 = ctx.createGain();
       g2.gain.value = 0.55;
@@ -420,9 +420,9 @@ class Sfx {
       soft.frequency.value = 3600;
       const env = ctx.createGain();
       env.gain.setValueAtTime(0.0001, t0);
-      env.gain.exponentialRampToValueAtTime(0.05, t0 + 0.05);
-      env.gain.exponentialRampToValueAtTime(0.2, t0 + 0.17);
-      env.gain.setValueAtTime(0.2, t0 + 0.27);
+      env.gain.exponentialRampToValueAtTime(0.05, t0 + 0.07);
+      env.gain.exponentialRampToValueAtTime(0.2, t0 + 0.2);
+      env.gain.setValueAtTime(0.2, t0 + 0.34);
       env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       src.connect(f1);
       src.connect(f2);
@@ -435,11 +435,13 @@ class Sfx {
       const body = ctx.createOscillator();
       body.type = "sine";
       body.frequency.setValueAtTime(560, t0);
-      body.frequency.exponentialRampToValueAtTime(880, t0 + 0.2);
+      body.frequency.exponentialRampToValueAtTime(880, t0 + 0.22);
+      body.frequency.exponentialRampToValueAtTime(820, t0 + 0.34);
       body.frequency.exponentialRampToValueAtTime(690, t0 + dur);
       const bg = ctx.createGain();
       bg.gain.setValueAtTime(0.0001, t0);
-      bg.gain.exponentialRampToValueAtTime(0.07, t0 + 0.16);
+      bg.gain.exponentialRampToValueAtTime(0.07, t0 + 0.2);
+      bg.gain.setValueAtTime(0.07, t0 + 0.34);
       bg.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       body.connect(bg);
       bg.connect(out);
@@ -461,12 +463,12 @@ class Sfx {
     if (!ctx || !out || this.muted) return;
     try {
       for (let k = 0; k < 2; k++) {
-        const t0 = ctx.currentTime + at + k * 0.15;
-        const dur = k === 0 ? 0.13 : 0.16;
+        const t0 = ctx.currentTime + at + k * 0.22;
+        const dur = k === 0 ? 0.2 : 0.24;
         const osc = ctx.createOscillator();
         osc.type = "sawtooth";
         osc.frequency.setValueAtTime(k === 0 ? 520 : 560, t0);
-        osc.frequency.exponentialRampToValueAtTime(k === 0 ? 700 : 760, t0 + 0.035);
+        osc.frequency.exponentialRampToValueAtTime(k === 0 ? 700 : 760, t0 + 0.05);
         osc.frequency.exponentialRampToValueAtTime(k === 0 ? 470 : 430, t0 + dur);
         const nasal = ctx.createBiquadFilter();
         nasal.type = "bandpass";
@@ -486,7 +488,8 @@ class Sfx {
         lg.connect(trem.gain);
         const env = ctx.createGain();
         env.gain.setValueAtTime(0.0001, t0);
-        env.gain.exponentialRampToValueAtTime(k === 0 ? 0.2 : 0.17, t0 + 0.018);
+        env.gain.exponentialRampToValueAtTime(k === 0 ? 0.2 : 0.17, t0 + 0.028);
+        env.gain.setValueAtTime(k === 0 ? 0.2 : 0.17, t0 + dur * 0.55);
         env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
         osc.connect(nasal);
         nasal.connect(lp);
@@ -506,30 +509,39 @@ class Sfx {
   /** 抹茶小蛙: bouncy "啵呱". */
   private ribbit(at: number): void {
     this.bubble(420, at, 0.13);
-    const a = at + 0.09;
-    this.tone({ f: 300, mid: 380, to: 250, at: a, dur: 0.2, type: "triangle", vol: 0.13, attack: 0.015, bp: 900, q: 2.2, vib: 22, vibRate: 24, lp: 2200 });
-    this.tone({ f: 600, mid: 760, to: 500, at: a, dur: 0.18, type: "sine", vol: 0.04, attack: 0.015 });
+    const a = at + 0.14;
+    this.tone({ f: 300, mid: 380, to: 250, at: a, dur: 0.32, type: "triangle", vol: 0.13, attack: 0.02, bp: 900, q: 2.2, vib: 22, vibRate: 24, lp: 2200 });
+    this.tone({ f: 600, mid: 760, to: 500, at: a, dur: 0.28, type: "sine", vol: 0.04, attack: 0.02 });
   }
 
   /** 草莓小兔: light hopping "啾叽". */
   private bunny(at: number): void {
-    this.tone({ f: 1200, to: 1900, at, dur: 0.09, type: "sine", vol: 0.1, attack: 0.01 });
-    this.tone({ f: 1500, mid: 2100, to: 1700, at: at + 0.1, dur: 0.12, type: "sine", vol: 0.09, attack: 0.012 });
-    this.tone({ f: 2400, to: 3200, at: at + 0.1, dur: 0.08, type: "sine", vol: 0.025, attack: 0.01 });
+    this.tone({ f: 1200, to: 1900, at, dur: 0.15, type: "sine", vol: 0.1, attack: 0.014 });
+    this.tone({ f: 1500, mid: 2100, to: 1700, at: at + 0.16, dur: 0.2, type: "sine", vol: 0.09, attack: 0.016 });
+    this.tone({ f: 2400, to: 3200, at: at + 0.16, dur: 0.14, type: "sine", vol: 0.025, attack: 0.012 });
   }
 
   /** 蜂蜜小熊: warm, chubby "唔姆". */
   private bear(at: number): void {
-    this.tone({ f: 230, mid: 270, to: 210, at, dur: 0.34, type: "triangle", vol: 0.16, attack: 0.05, lp: 900, vib: 6, vibRate: 5 });
-    this.tone({ f: 460, mid: 540, to: 420, at: at + 0.02, dur: 0.28, type: "sine", vol: 0.05, attack: 0.05, lp: 1200 });
-    this.tone({ f: 180, to: 150, at: at + 0.22, dur: 0.16, type: "sine", vol: 0.08, attack: 0.03, lp: 700 });
+    this.tone({ f: 230, mid: 270, to: 210, at, dur: 0.52, type: "triangle", vol: 0.16, attack: 0.07, lp: 900, vib: 6, vibRate: 5 });
+    this.tone({ f: 460, mid: 540, to: 420, at: at + 0.03, dur: 0.44, type: "sine", vol: 0.05, attack: 0.07, lp: 1200 });
+    this.tone({ f: 180, to: 150, at: at + 0.32, dur: 0.24, type: "sine", vol: 0.08, attack: 0.04, lp: 700 });
   }
 
   /** 芋泥小狐: sweet nimble "嘤呜" with a bell overtone. */
   private fox(at: number): void {
-    this.tone({ f: 880, mid: 1180, to: 980, at, dur: 0.3, type: "sine", vol: 0.1, attack: 0.03, vib: 12, vibRate: 7 });
-    this.tone({ f: 1320, mid: 1760, to: 1470, at, dur: 0.26, type: "triangle", vol: 0.025, attack: 0.03, lp: 4000 });
-    this.chime(2637, at + 0.2, 0.03);
+    this.tone({ f: 880, mid: 1180, to: 980, at, dur: 0.48, type: "sine", vol: 0.1, attack: 0.04, vib: 12, vibRate: 7 });
+    this.tone({ f: 1320, mid: 1760, to: 1470, at, dur: 0.42, type: "triangle", vol: 0.025, attack: 0.04, lp: 4000 });
+    this.chime(2637, at + 0.3, 0.03);
+  }
+
+  /** Preview the cream-cat meow with a light ding, used by the sound prompt. */
+  previewCreamCat(): void {
+    this.ensure();
+    this.muted = false;
+    this.meow(0.02);
+    this.musicBox(1760, 0.16, 0.09, 0.55);
+    this.chime(2349, 0.28, 0.038);
   }
 
   /** Play one cute voice for the main animal of a clear; throttled so voices never pile up. */
@@ -537,7 +549,7 @@ class Sfx {
     const ctx = this.ctx;
     if (!ctx || this.muted) return;
     const now = ctx.currentTime;
-    if (now - this.lastCry < 0.26) return;
+    if (now - this.lastCry < 0.35) return;
     this.lastCry = now;
     const at = 0.03;
     switch (t) {
@@ -574,19 +586,19 @@ class Sfx {
     this.lastFx = now;
     if (kind === "stripe") {
       // sweet "嗖叮" swoosh + ding
-      this.noise(0, 0.26, 0.05, 900, 3800, "bandpass", 1.4);
-      this.tone({ f: 700, to: 1800, dur: 0.2, type: "sine", vol: 0.06, attack: 0.03 });
-      this.musicBox(1568, 0.14, 0.08, 0.4);
+      this.noise(0, 0.36, 0.05, 900, 3800, "bandpass", 1.4);
+      this.tone({ f: 700, to: 1800, dur: 0.28, type: "sine", vol: 0.06, attack: 0.03 });
+      this.musicBox(1568, 0.16, 0.08, 0.56);
     } else if (kind === "heart") {
       // fluffy "嘭噗~" + cute ding-dong
-      this.tone({ f: 260, to: 120, dur: 0.22, type: "sine", vol: 0.18, attack: 0.01, lp: 1200 });
-      this.bubble(520, 0.06, 0.1);
-      this.musicBox(1318.5, 0.12, 0.08, 0.4);
-      this.musicBox(1046.5, 0.26, 0.08, 0.5);
+      this.tone({ f: 260, to: 120, dur: 0.32, type: "sine", vol: 0.18, attack: 0.014, lp: 1200 });
+      this.bubble(520, 0.08, 0.1);
+      this.musicBox(1318.5, 0.14, 0.08, 0.56);
+      this.musicBox(1046.5, 0.32, 0.08, 0.68);
     } else {
       // dreamy music-box arpeggio + stardust chimes
-      [1046.5, 1318.5, 1568, 2093, 2637].forEach((f, i) => this.musicBox(f, i * 0.06, 0.07, 0.5));
-      [3136, 2637, 3520, 4186].forEach((f, i) => this.chime(f, 0.2 + i * 0.07, 0.03));
+      [1046.5, 1318.5, 1568, 2093, 2637].forEach((f, i) => this.musicBox(f, i * 0.07, 0.07, 0.68));
+      [3136, 2637, 3520, 4186].forEach((f, i) => this.chime(f, 0.24 + i * 0.08, 0.03));
     }
   }
 
@@ -612,24 +624,24 @@ class Sfx {
         const idx = Math.min(penta.length - 1, Math.max(0, combo - 1) + 1);
         const f = penta[idx];
         this.bubble(Math.min(900, f * 0.8), 0, 0.11);
-        this.musicBox(f, 0.03, 0.085, 0.45);
-        if (combo >= 3) this.musicBox(penta[Math.min(penta.length - 1, idx + 2)], 0.09, 0.05, 0.4);
+        this.musicBox(f, 0.04, 0.085, 0.58);
+        if (combo >= 3) this.musicBox(penta[Math.min(penta.length - 1, idx + 2)], 0.11, 0.05, 0.52);
         if (combo >= 4) {
-          [2637, 3136, 3520].forEach((c, i) => this.chime(c, 0.12 + i * 0.06, 0.03));
+          [2637, 3136, 3520].forEach((c, i) => this.chime(c, 0.14 + i * 0.07, 0.03));
         }
         if (combo >= 6) {
-          [4186, 3520, 4699].forEach((c, i) => this.chime(c, 0.26 + i * 0.05, 0.022));
+          [4186, 3520, 4699].forEach((c, i) => this.chime(c, 0.32 + i * 0.06, 0.022));
         }
         break;
       }
       case "special":
-        [0, 1, 2].forEach((i) => this.musicBox(penta[5 + i], i * 0.07, 0.075, 0.45));
-        this.chime(3136, 0.2, 0.03);
+        [0, 1, 2].forEach((i) => this.musicBox(penta[5 + i], i * 0.08, 0.075, 0.62));
+        this.chime(3136, 0.24, 0.03);
         break;
       case "coop":
-        [0, 1, 2, 3, 4, 5, 7].forEach((s, i) => this.musicBox(penta[Math.min(penta.length - 1, s + 2)], i * 0.065, 0.075, 0.55));
-        [3136, 2637, 3520, 4186, 3136].forEach((c, i) => this.chime(c, 0.3 + i * 0.06, 0.03));
-        this.noise(0, 0.4, 0.03, 2000, 6000, "highpass", 0.7);
+        [0, 1, 2, 3, 4, 5, 7].forEach((s, i) => this.musicBox(penta[Math.min(penta.length - 1, s + 2)], i * 0.075, 0.075, 0.74));
+        [3136, 2637, 3520, 4186, 3136].forEach((c, i) => this.chime(c, 0.36 + i * 0.07, 0.03));
+        this.noise(0, 0.55, 0.03, 2000, 6000, "highpass", 0.7);
         break;
       case "drop": {
         const now = this.ctx.currentTime;
@@ -2489,7 +2501,44 @@ export default function AnimalMatchGame() {
   const modeRef = useRef<Mode>("level");
   const [muted, setMuted] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [soundTip, setSoundTip] = useState<"show" | "leaving" | "gone">("show");
+  const [soundTipCollapse, setSoundTipCollapse] = useState(false);
+  const [soundTipFaded, setSoundTipFaded] = useState(false);
+  const soundTipRef = useRef<"show" | "leaving" | "gone">("show");
+  const soundTipHoldRef = useRef(false);
+  const soundTipTimerRef = useRef<number | null>(null);
   const [hud, setHud] = useState<Hud>({ level: 1, score: 0, moves: 20, combo: 0, goals: [12], goalScore: 1500, best: 0, overlay: "none" });
+
+  const collapseSoundTip = (): void => {
+    if (soundTipRef.current === "gone") return;
+    soundTipHoldRef.current = false;
+    setSoundTipCollapse(true);
+    if (soundTipTimerRef.current != null) window.clearTimeout(soundTipTimerRef.current);
+    soundTipTimerRef.current = window.setTimeout(() => {
+      soundTipRef.current = "gone";
+      setSoundTip("gone");
+      setSoundTipCollapse(false);
+      setSoundTipFaded(false);
+      soundTipTimerRef.current = null;
+    }, 360);
+  };
+
+  const dismissSoundTip = (holdLayout = false): void => {
+    if (soundTipRef.current !== "show") return;
+    soundTipRef.current = "leaving";
+    setSoundTip("leaving");
+    if (holdLayout) {
+      soundTipHoldRef.current = true;
+      setSoundTipFaded(true);
+      return;
+    }
+    collapseSoundTip();
+  };
+
+  const releaseSoundTipHold = (): void => {
+    if (!soundTipHoldRef.current) return;
+    collapseSoundTip();
+  };
 
   useEffect(() => {
     const sfx = new Sfx();
@@ -2547,6 +2596,7 @@ export default function AnimalMatchGame() {
       window.removeEventListener("click", unlockAudio);
       window.removeEventListener("keydown", unlockAudio);
       canvas.removeEventListener("touchmove", blockScroll);
+      if (soundTipTimerRef.current != null) window.clearTimeout(soundTipTimerRef.current);
     };
   }, []);
 
@@ -2564,6 +2614,7 @@ export default function AnimalMatchGame() {
       // capture is optional
     }
     const p = toLogical(e);
+    dismissSoundTip(true);
     g.pointerDown(p.x, p.y, s);
   };
   const onMove = (e: PointerEvent<HTMLCanvasElement>): void => {
@@ -2578,6 +2629,7 @@ export default function AnimalMatchGame() {
     const s = sfxRef.current;
     if (!g || !s) return;
     g.pointerUp(s);
+    releaseSoundTipHold();
   };
 
   const changeMode = (m: Mode): void => {
@@ -2602,6 +2654,14 @@ export default function AnimalMatchGame() {
     s.muted = !s.muted;
     setMuted(s.muted);
     if (!s.muted) s.play("select");
+  };
+  const previewSound = (): void => {
+    const s = sfxRef.current;
+    if (s) {
+      s.previewCreamCat();
+      setMuted(false);
+    }
+    dismissSoundTip();
   };
 
   const def = levelDef(hud.level);
@@ -2709,6 +2769,29 @@ export default function AnimalMatchGame() {
           <div style={value}>{hud.score}</div>
         </div>
       </div>
+
+      {soundTip !== "gone" && (
+        <div
+          className={
+            "sound-tip" +
+            (soundTip === "leaving" && !soundTipCollapse ? " sound-tip-leave" : "") +
+            (soundTipCollapse ? " sound-tip-collapse" : "") +
+            (soundTipCollapse && soundTipFaded ? " sound-tip-leave" : "")
+          }
+          role="status"
+          aria-live="polite"
+        >
+          <p className="sound-tip-text">🐾 打开声音玩更治愈！内含小猫“喵~”等萌宠专属音效，记得调大音量哦～</p>
+          <div className="sound-tip-actions">
+            <button type="button" className="sound-tip-preview" onClick={previewSound}>
+              🔊 试听一下
+            </button>
+            <button type="button" className="sound-tip-close" onClick={() => dismissSoundTip()} aria-label="关闭音效提示">
+              ×
+            </button>
+          </div>
+        </div>
+      )}
 
       <div style={{ position: "relative", width: "100%" }}>
         <canvas
