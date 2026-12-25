@@ -712,6 +712,217 @@ function sparklePath(ctx: CanvasRenderingContext2D, x: number, y: number, s: num
   ctx.closePath();
 }
 
+const MACARON_RAINBOW = ["#FF9EC4", "#FFD27A", "#A8E6A1", "#8FD3FF", "#C9A8FF", "#FFB7D5", "#FFE79A"];
+
+function heartbeatPulse(now: number, seed: number): number {
+  const t = ((now / 780) + seed * 0.013) % 1;
+  if (t < 0.12) return Math.sin((t / 0.12) * Math.PI);
+  if (t < 0.28) return 0.48 * Math.sin(((t - 0.12) / 0.16) * Math.PI);
+  return 0;
+}
+
+function drawPulseHalo(
+  ctx: CanvasRenderingContext2D,
+  half: number,
+  size: number,
+  now: number,
+  seed: number,
+  inner: string,
+  outer: string,
+): void {
+  const pulse = 0.5 + 0.5 * Math.sin(now / 240 + seed);
+  ctx.save();
+  ctx.globalAlpha *= 0.42 + 0.38 * pulse;
+  ctx.strokeStyle = outer;
+  ctx.lineWidth = 9 + 4.5 * pulse;
+  rr(ctx, -half - 4.5 - pulse * 2, -half - 4.5 - pulse * 2, size + 9 + pulse * 4, size + 9 + pulse * 4, 17);
+  ctx.stroke();
+  ctx.globalAlpha *= 0.95;
+  ctx.strokeStyle = inner;
+  ctx.lineWidth = 3.6 + 1.6 * pulse;
+  rr(ctx, -half - 2, -half - 2, size + 4, size + 4, 15);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCandyArrow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  dir: "left" | "right" | "up" | "down",
+  size: number,
+  now: number,
+  seed: number,
+): void {
+  const breath = 1.8 * (0.5 + 0.5 * Math.sin(now / 260 + seed));
+  let ox = 0;
+  let oy = 0;
+  let rot = 0;
+  if (dir === "left") {
+    ox = -breath;
+    rot = Math.PI;
+  } else if (dir === "right") {
+    ox = breath;
+  } else if (dir === "up") {
+    oy = -breath;
+    rot = -Math.PI / 2;
+  } else {
+    oy = breath;
+    rot = Math.PI / 2;
+  }
+  ctx.save();
+  ctx.translate(x + ox, y + oy);
+  ctx.rotate(rot);
+  ctx.beginPath();
+  ctx.moveTo(size * 0.62, 0);
+  ctx.lineTo(-size * 0.38, -size * 0.58);
+  ctx.lineTo(-size * 0.12, 0);
+  ctx.lineTo(-size * 0.38, size * 0.58);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(-size, -size, size, size);
+  g.addColorStop(0, "#FF7EAE");
+  g.addColorStop(0.45, "#FFD27A");
+  g.addColorStop(1, "#8FD3FF");
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.lineWidth = Math.max(3.1, size * 0.38);
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.stroke();
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.88)";
+  ctx.beginPath();
+  ctx.moveTo(size * 0.22, -size * 0.1);
+  ctx.lineTo(-size * 0.1, -size * 0.32);
+  ctx.lineTo(-size * 0.02, -size * 0.05);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawStripeCandyBands(
+  ctx: CanvasRenderingContext2D,
+  half: number,
+  size: number,
+  now: number,
+  horizontal: boolean,
+): void {
+  ctx.save();
+  rr(ctx, -half, -half, size, size, 13);
+  ctx.clip();
+  const flow = (now / 520) % (Math.PI * 2);
+  const lanes = [-half * 0.62, half * 0.6];
+  for (let i = 0; i < lanes.length; i++) {
+    const wobble = Math.sin(flow + i * 1.4) * 1.6;
+    const g = horizontal
+      ? ctx.createLinearGradient(-half, 0, half, 0)
+      : ctx.createLinearGradient(0, -half, 0, half);
+    const shift = (Math.sin(flow * 1.3 + i) + 1) * 0.5;
+    g.addColorStop(0, "rgba(255,126,174,0.55)");
+    g.addColorStop(Math.max(0.12, shift * 0.4), "rgba(255,196,92,0.98)");
+    g.addColorStop(Math.min(0.88, 0.32 + shift * 0.42), "rgba(255,255,255,1)");
+    g.addColorStop(Math.min(0.96, 0.58 + shift * 0.3), "rgba(110,196,255,0.98)");
+    g.addColorStop(1, "rgba(186,150,255,0.55)");
+    ctx.fillStyle = g;
+    if (horizontal) rr(ctx, -half - 2, lanes[i] - 5.1 + wobble, size + 4, 10.2, 5);
+    else rr(ctx, lanes[i] - 5.1 + wobble, -half - 2, 10.2, size + 4, 5);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.72)";
+    if (horizontal) rr(ctx, -half - 2, lanes[i] - 1.5 + wobble, size + 4, 3, 1.5);
+    else rr(ctx, lanes[i] - 1.5 + wobble, -half - 2, 3, size + 4, 1.5);
+    ctx.fill();
+  }
+  const spark = ((now / 780) % 1) * (size + 16) - 8;
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  if (horizontal) {
+    sparklePath(ctx, -half + spark, lanes[0], 4.2);
+    ctx.fill();
+    sparklePath(ctx, half - spark, lanes[1], 3.8);
+    ctx.fill();
+  } else {
+    sparklePath(ctx, lanes[0], -half + spark, 4.2);
+    ctx.fill();
+    sparklePath(ctx, lanes[1], half - spark, 3.8);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawHeartBadge(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, now: number, seed: number): void {
+  const bounce = Math.sin(now / 170 + seed) * 1.5;
+  const beat = 1 + 0.1 * heartbeatPulse(now, seed);
+  ctx.save();
+  ctx.translate(x, y + bounce);
+  ctx.scale(beat, beat);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 4.2;
+  ctx.strokeStyle = "#FFFFFF";
+  heartPath(ctx, 0, 0, s);
+  ctx.stroke();
+  const g = ctx.createRadialGradient(-s * 0.12, -s * 0.08, s * 0.08, 0, s * 0.1, s * 0.7);
+  g.addColorStop(0, "#FFD0DE");
+  g.addColorStop(0.35, "#FF7AA3");
+  g.addColorStop(1, "#F04378");
+  ctx.fillStyle = g;
+  heartPath(ctx, 0, 0, s);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.82)";
+  ellipse(ctx, -s * 0.18, -s * 0.02, s * 0.16, s * 0.1, -0.5);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawOrbitSparkles(
+  ctx: CanvasRenderingContext2D,
+  now: number,
+  seed: number,
+  count: number,
+  radius: number,
+  colors: string[],
+): void {
+  for (let k = 0; k < count; k++) {
+    const a = now / (920 + k * 80) + seed * 0.07 + (k * Math.PI * 2) / count;
+    const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(now / 180 + k * 1.7 + seed));
+    const px = Math.cos(a) * radius;
+    const py = Math.sin(a) * radius * 0.92;
+    ctx.save();
+    ctx.globalAlpha *= twinkle;
+    ctx.fillStyle = colors[k % colors.length];
+    sparklePath(ctx, px, py, 4.6 + twinkle * 2.2);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    sparklePath(ctx, px, py, 2.2 + twinkle * 0.9);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawRainbowStarburst(ctx: CanvasRenderingContext2D, half: number, now: number): void {
+  ctx.save();
+  ctx.rotate(now / 1600);
+  for (let k = 0; k < 12; k++) {
+    ctx.rotate(Math.PI / 6);
+    ctx.globalAlpha = 0.48 + 0.22 * Math.sin(now / 280 + k);
+    ctx.fillStyle = MACARON_RAINBOW[k % MACARON_RAINBOW.length];
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-7.2, -half - 12);
+    ctx.lineTo(7.2, -half - 12);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.rotate(-now / 2100);
+  ctx.globalAlpha = 0.55;
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, half + 5.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawEyes(ctx: CanvasRenderingContext2D, ex: number, ey: number, r: number, blink: boolean, happy: boolean): void {
   for (const s of [-1, 1]) {
     const x = s * ex;
@@ -984,21 +1195,45 @@ function drawAnimal(ctx: CanvasRenderingContext2D, t: number, R: number, blink: 
 function drawRainbowStar(ctx: CanvasRenderingContext2D, R: number, time: number, blink: boolean): void {
   ctx.save();
   ctx.rotate(Math.sin(time / 900) * 0.12);
-  const g = ctx.createLinearGradient(-R, -R, R, R);
-  g.addColorStop(0, "#FF9EC4");
-  g.addColorStop(0.25, "#FFD27A");
-  g.addColorStop(0.5, "#A8E6A1");
-  g.addColorStop(0.75, "#8FD3FF");
-  g.addColorStop(1, "#C9A8FF");
-  ctx.fillStyle = g;
+  const outer = R * 1.28;
+  const inner = R * 0.7;
+  ctx.save();
+  ctx.shadowColor = "rgba(255, 186, 230, 0.85)";
+  ctx.shadowBlur = 10;
+  ctx.lineJoin = "round";
   ctx.strokeStyle = "#FFFFFF";
-  ctx.lineWidth = R * 0.12;
-  starPath(ctx, 0, 0, R * 1.12, R * 0.62, 5);
+  ctx.lineWidth = R * 0.22;
+  starPath(ctx, 0, 0, outer, inner, 5);
   ctx.stroke();
+  ctx.restore();
+  const g = ctx.createLinearGradient(-R, -R, R, R);
+  g.addColorStop(0, "#FF8FBE");
+  g.addColorStop(0.22, "#FFD27A");
+  g.addColorStop(0.45, "#9BE89A");
+  g.addColorStop(0.68, "#7ECBFF");
+  g.addColorStop(1, "#C49BFF");
+  ctx.fillStyle = g;
+  starPath(ctx, 0, 0, outer, inner, 5);
+  ctx.fill();
+  ctx.save();
+  starPath(ctx, 0, 0, outer, inner, 5);
+  ctx.clip();
+  const sweep = ((time / 1700) % 1) * (R * 3.2) - R * 1.6;
+  const shine = ctx.createLinearGradient(sweep - R * 0.45, -R, sweep + R * 0.45, R);
+  shine.addColorStop(0, "rgba(255,255,255,0)");
+  shine.addColorStop(0.45, "rgba(255,255,255,0.08)");
+  shine.addColorStop(0.5, "rgba(255,255,255,0.78)");
+  shine.addColorStop(0.55, "rgba(255,255,255,0.08)");
+  shine.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = shine;
+  ctx.fillRect(-R * 1.6, -R * 1.6, R * 3.2, R * 3.2);
+  ctx.restore();
+  ctx.fillStyle = "rgba(255,255,255,0.72)";
+  ellipse(ctx, -R * 0.28, -R * 0.34, R * 0.22, R * 0.1, -0.5);
   ctx.fill();
   ctx.restore();
-  ctx.fillStyle = "rgba(255,255,255,0.55)";
-  sparklePath(ctx, -R * 0.62, -R * 0.55, R * 0.14);
+  ctx.fillStyle = "rgba(255,255,255,0.7)";
+  sparklePath(ctx, -R * 0.7, -R * 0.62, R * 0.16);
   ctx.fill();
   drawEyes(ctx, R * 0.2, -R * 0.02, R * 0.1, blink, false);
   blush(ctx, R * 0.36, R * 0.18, R * 0.12);
@@ -1990,6 +2225,15 @@ class Game {
     const breath = 1 + 0.025 * Math.sin(now / 520 + seed);
     let sx = breath;
     let sy = breath;
+    if (p.sp === "heart") {
+      const beat = heartbeatPulse(now, seed);
+      sx *= 1 + 0.055 * beat;
+      sy *= 1 + 0.055 * beat;
+    } else if (p.sp === "rainbow") {
+      const twinkle = 1 + 0.035 * (0.5 + 0.5 * Math.sin(now / 280 + seed));
+      sx *= twinkle;
+      sy *= twinkle;
+    }
     let alpha = 1;
     let landY = 0;
     if (p.sq >= 0) {
@@ -2055,6 +2299,14 @@ class Game {
     ctx.scale(sx, sy);
 
     const pal = p.sp === "rainbow" ? null : PALETTES[p.t];
+    if (p.sp === "row" || p.sp === "col") {
+      drawPulseHalo(ctx, half, size, now, seed, "#FFFFFF", "#FF8FB5");
+    } else if (p.sp === "heart") {
+      drawPulseHalo(ctx, half, size, now, seed, "#FFD27A", "#FF7AA8");
+    } else if (p.sp === "rainbow") {
+      drawRainbowStarburst(ctx, half, now);
+      drawPulseHalo(ctx, half, size, now, seed, "#FFFFFF", "#C9A8FF");
+    }
     // tile
     rr(ctx, -half, -half + 2, size, size, 13);
     ctx.fillStyle = "rgba(190,120,150,0.18)";
@@ -2063,9 +2315,11 @@ class Game {
     if (pal) {
       ctx.fillStyle = pal.tile;
       ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = pal.tileEdge;
-      ctx.stroke();
+      if (p.sp === "none") {
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = pal.tileEdge;
+        ctx.stroke();
+      }
     } else {
       const g = ctx.createLinearGradient(-half, -half, half, half);
       g.addColorStop(0, "#FFE6F2");
@@ -2073,52 +2327,61 @@ class Game {
       g.addColorStop(1, "#E0F2FF");
       ctx.fillStyle = g;
       ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = "#D7B8F0";
-      ctx.stroke();
     }
 
-    // special auras
     if (p.sp === "row" || p.sp === "col") {
       ctx.save();
       rr(ctx, -half, -half, size, size, 13);
       ctx.clip();
-      ctx.fillStyle = "rgba(255,255,255,0.55)";
-      for (let k = -2; k <= 2; k++) {
-        if (p.sp === "row") ctx.fillRect(-half, k * 9 - 2 + Math.sin(now / 300) * 1.5, size, 4);
-        else ctx.fillRect(k * 9 - 2 + Math.sin(now / 300) * 1.5, -half, 4, size);
-      }
+      const wash = ctx.createRadialGradient(0, 0, half * 0.2, 0, 0, half * 1.15);
+      wash.addColorStop(0, "rgba(255,255,255,0.08)");
+      wash.addColorStop(0.72, "rgba(255,214,232,0.18)");
+      wash.addColorStop(1, "rgba(255,143,181,0.42)");
+      ctx.fillStyle = wash;
+      ctx.fillRect(-half, -half, size, size);
       ctx.restore();
-      ctx.save();
-      ctx.globalAlpha *= 0.55 + 0.3 * Math.sin(now / 240 + seed);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "#FF8FB5";
-      rr(ctx, -half + 1.5, -half + 1.5, size - 3, size - 3, 12);
+      drawStripeCandyBands(ctx, half, size, now, p.sp === "row");
+      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = "#FFFFFF";
+      rr(ctx, -half + 0.6, -half + 0.6, size - 1.2, size - 1.2, 12.5);
       ctx.stroke();
-      ctx.restore();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = "#FF7EAE";
+      rr(ctx, -half + 2.4, -half + 2.4, size - 4.8, size - 4.8, 11);
+      ctx.stroke();
     } else if (p.sp === "heart") {
       const pulse = 0.5 + 0.5 * Math.sin(now / 220 + seed);
       ctx.save();
-      ctx.globalAlpha *= 0.35 + 0.3 * pulse;
-      ctx.fillStyle = "#FF6F9C";
-      heartPath(ctx, 0, -half * 0.75, size * (1.05 + 0.08 * pulse));
-      ctx.fill();
+      rr(ctx, -half, -half, size, size, 13);
+      ctx.clip();
+      const wash = ctx.createRadialGradient(0, 0, half * 0.15, 0, 0, half * 1.2);
+      wash.addColorStop(0, "rgba(255,255,255,0.1)");
+      wash.addColorStop(0.7, "rgba(255,196,168,0.22)");
+      wash.addColorStop(1, "rgba(255,122,168,0.4)");
+      ctx.fillStyle = wash;
+      ctx.fillRect(-half, -half, size, size);
       ctx.restore();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(255,111,156," + (0.6 + 0.35 * pulse).toFixed(3) + ")";
-      rr(ctx, -half + 1.5, -half + 1.5, size - 3, size - 3, 12);
+      ctx.lineWidth = 3.6;
+      ctx.strokeStyle = "#FFFFFF";
+      rr(ctx, -half + 0.5, -half + 0.5, size - 1, size - 1, 12.5);
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(255,111,156," + (0.75 + 0.25 * pulse).toFixed(3) + ")";
+      rr(ctx, -half + 2.5, -half + 2.5, size - 5, size - 5, 11);
       ctx.stroke();
     } else if (p.sp === "rainbow") {
-      ctx.save();
-      ctx.rotate(now / 1200);
-      for (let k = 0; k < 8; k++) {
-        ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = ["#FF9EC4", "#FFD27A", "#A8E6A1", "#8FD3FF"][k % 4];
-        ctx.globalAlpha = 0.55;
-        sparklePath(ctx, 0, -half * 0.95, 4);
-        ctx.fill();
-      }
-      ctx.restore();
+      ctx.lineWidth = 3.6;
+      ctx.strokeStyle = "#FFFFFF";
+      rr(ctx, -half + 0.5, -half + 0.5, size - 1, size - 1, 12.5);
+      ctx.stroke();
+      const rim = ctx.createLinearGradient(-half, -half, half, half);
+      rim.addColorStop(0, "#FF9EC4");
+      rim.addColorStop(0.5, "#FFD27A");
+      rim.addColorStop(1, "#8FD3FF");
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = rim;
+      rr(ctx, -half + 2.5, -half + 2.5, size - 5, size - 5, 11);
+      ctx.stroke();
     }
 
     // glossy highlight
@@ -2163,30 +2426,17 @@ class Game {
       ctx.restore();
     }
 
-    // ribbon for stripes / small heart for bombs
-    if (p.sp === "row" || p.sp === "col") {
-      const bx = half * 0.55;
-      const by = -half * 0.62;
-      ctx.fillStyle = "#FF6F9C";
-      ctx.beginPath();
-      ctx.moveTo(bx, by);
-      ctx.lineTo(bx - 8, by - 5);
-      ctx.lineTo(bx - 8, by + 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(bx, by);
-      ctx.lineTo(bx + 8, by - 5);
-      ctx.lineTo(bx + 8, by + 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#FFD1E0";
-      ellipse(ctx, bx, by, 2.8, 2.8);
-      ctx.fill();
+    if (p.sp === "row") {
+      drawCandyArrow(ctx, -half + 0.4, 0, "left", 11.2, now, seed);
+      drawCandyArrow(ctx, half - 0.4, 0, "right", 11.2, now, seed);
+    } else if (p.sp === "col") {
+      drawCandyArrow(ctx, 0, -half + 0.4, "up", 11.2, now, seed);
+      drawCandyArrow(ctx, 0, half - 0.4, "down", 11.2, now, seed);
     } else if (p.sp === "heart") {
-      ctx.fillStyle = "#FF4F86";
-      heartPath(ctx, half * 0.55, -half * 0.78, 13);
-      ctx.fill();
+      drawHeartBadge(ctx, half * 0.56, -half * 0.58, 18.5, now, seed);
+      drawOrbitSparkles(ctx, now, seed, 3, half * 0.98, ["#FFD27A", "#FF7AA8", "#FFFFFF"]);
+    } else if (p.sp === "rainbow") {
+      drawOrbitSparkles(ctx, now, seed, 4, half * 1.08, MACARON_RAINBOW);
     }
     ctx.restore();
 
