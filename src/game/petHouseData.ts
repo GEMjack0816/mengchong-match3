@@ -1,24 +1,35 @@
 import type {
   AccessoryId,
+  DailyQuest,
+  DailyQuestKind,
+  DailyState,
   ExpressionId,
   FurnitureId,
+  FurniturePos,
   PetHouseState,
   PetProgress,
   RarePetId,
+  RoomThemeId,
 } from "./types";
+import { FEED_XP, SHARD_NEED, growthLabel, growthStage, localDateKey } from "./types";
 
 export const XP_PER_LEVEL = [0, 40, 110, 220, 380, 600];
 
 export const ACCESSORY_META: Record<
   Exclude<AccessoryId, "none">,
-  { name: string; unlockLevel: number; emoji: string }
+  { name: string; unlockLevel: number; emoji: string; daily?: boolean }
 > = {
   bow: { name: "蝴蝶结", unlockLevel: 2, emoji: "🎀" },
   scarf: { name: "小围巾", unlockLevel: 2, emoji: "🧣" },
   strawberry: { name: "草莓帽", unlockLevel: 3, emoji: "🍓" },
   sunglasses: { name: "墨镜", unlockLevel: 4, emoji: "🕶️" },
   crown: { name: "小皇冠", unlockLevel: 5, emoji: "👑" },
+  moonHat: { name: "星月魔法帽", unlockLevel: 1, emoji: "🌙", daily: true },
+  sakuraClip: { name: "樱花发卡", unlockLevel: 1, emoji: "🌸", daily: true },
+  rainbowBow: { name: "彩虹小领结", unlockLevel: 1, emoji: "🌈", daily: true },
 };
+
+export const DAILY_OUTFITS: AccessoryId[] = ["moonHat", "sakuraClip", "rainbowBow"];
 
 export const EXPRESSION_META: Record<ExpressionId, { name: string; unlockLevel: number }> = {
   happy: { name: "开心", unlockLevel: 1 },
@@ -106,6 +117,55 @@ export function defaultPetProgress(): PetProgress {
   };
 }
 
+export const DEFAULT_FURNITURE_POS: Record<FurnitureId, FurniturePos> = {
+  starCurtain: { x: 8, y: 6 },
+  cloudLamp: { x: 82, y: 8 },
+  strawberryRug: { x: 50, y: 82 },
+  creamBed: { x: 14, y: 78 },
+  dessertTable: { x: 84, y: 76 },
+  matchaPlant: { x: 48, y: 74 },
+  honeyShelf: { x: 78, y: 28 },
+  pawCushion: { x: 16, y: 32 },
+};
+
+export const ROOM_THEMES: {
+  id: RoomThemeId;
+  name: string;
+  icon: string;
+  wall: string;
+  floor: string;
+  accent: string;
+}[] = [
+  { id: "strawberry", name: "草莓暖屋", icon: "🍓", wall: "linear-gradient(180deg, #FFE8F0 0%, #FFF6EA 58%, #F6E4D4 100%)", floor: "#F3D7C4", accent: "#E85C86" },
+  { id: "cream", name: "奶油云朵房", icon: "☁️", wall: "linear-gradient(180deg, #FFFDF9 0%, #F7F1E6 55%, #EFE4D2 100%)", floor: "#E8D7BE", accent: "#C9A06A" },
+  { id: "mint", name: "薄荷森系房", icon: "🌿", wall: "linear-gradient(180deg, #E6F9F0 0%, #F4FBF6 55%, #DCEBDD 100%)", floor: "#C9DFC8", accent: "#2BB673" },
+  { id: "starry", name: "星空梦幻房", icon: "🌙", wall: "linear-gradient(180deg, #E9E3FF 0%, #EEF0FF 50%, #D9D4F5 100%)", floor: "#C9C2EA", accent: "#6E55B8" },
+];
+
+export const ACTION_LINES: Record<string, string[]> = {
+  pet: ["摸摸头好舒服～", "再摸一下嘛！", "耳朵都软啦～"],
+  cute: ["看我眨眨眼！", "今天也要贴贴～", "嘿嘿，被你发现啦"],
+  sleep: ["呼呼……做个甜梦", "Zzz 小鱼干在梦里游", "先眯一小会儿哦"],
+  chase: ["追到蝴蝶啦！", "跑起来风都是甜的～", "等等我呀小逗猫棒！"],
+};
+
+export const COMPANION_CHEERS: Record<number, string[]> = {
+  2: ["加油加油！", "连击开始啦～"],
+  3: ["哇塞！太厉害啦～", "再来一次！"],
+  5: ["超厉害！我跳起来啦！", "金色连击闪闪的！"],
+  8: ["无敌萌神！我要欢呼！", "星星都为你亮起来啦！"],
+};
+
+export const COMPANION_LOSE = [
+  "差一点点就过啦，小兔陪你再来一局！",
+  "没关系，我们再试一次，这次一定行！",
+  "抱抱～失败也没关系，我一直在旁边。",
+];
+
+export function emptyShards(): Record<RarePetId, number> {
+  return { sakuraFold: 0, starUnicorn: 0, honeyPudding: 0, auroraFox: 0 };
+}
+
 export function defaultPetHouse(): PetHouseState {
   return {
     fish: 8,
@@ -113,8 +173,38 @@ export function defaultPetHouse(): PetHouseState {
     pets: Array.from({ length: 6 }, () => defaultPetProgress()),
     ownedFurniture: [],
     placedFurniture: [],
+    furniturePos: { ...DEFAULT_FURNITURE_POS },
     rarePets: [],
+    shards: emptyShards(),
+    eggs: [],
     relaxMilestone: 0,
+    companionPet: 0,
+    roomTheme: "strawberry",
+    dailyOutfits: [],
+  };
+}
+
+export function defaultDaily(date = localDateKey()): DailyState {
+  const seed = date.split("-").reduce((s, n) => s + Number(n), 0);
+  const outfits = DAILY_OUTFITS;
+  const outfitId = outfits[seed % outfits.length];
+  const quests: DailyQuest[] = [
+    { id: date + "-animals", kind: "clearAnimals", title: "今日消除 30 只萌宠", target: 30, progress: 0, claimed: false },
+    { id: date + "-special", kind: "makeSpecial", title: "今日合成 2 次特殊方块", target: 2, progress: 0, claimed: false },
+    { id: date + "-level", kind: "clearLevel", title: "今日通关 1 关", target: 1, progress: 0, claimed: false },
+  ];
+  return { date, quests, outfitId, outfitClaimed: false };
+}
+
+export function ensureDaily(daily: DailyState | undefined, date = localDateKey()): DailyState {
+  if (!daily || daily.date !== date) return defaultDaily(date);
+  return daily;
+}
+
+export function bumpDaily(daily: DailyState, kind: DailyQuestKind, amount: number): DailyState {
+  return {
+    ...daily,
+    quests: daily.quests.map((q) => (q.kind === kind ? { ...q, progress: Math.min(q.target, q.progress + amount) } : q)),
   };
 }
 
@@ -137,7 +227,7 @@ export function unlocksForLevel(level: number): { accessories: AccessoryId[]; ex
   const accessories: AccessoryId[] = ["none"];
   const expressions: ExpressionId[] = [];
   (Object.keys(ACCESSORY_META) as Exclude<AccessoryId, "none">[]).forEach((id) => {
-    if (ACCESSORY_META[id].unlockLevel <= level) accessories.push(id);
+    if (!ACCESSORY_META[id].daily && ACCESSORY_META[id].unlockLevel <= level) accessories.push(id);
   });
   (Object.keys(EXPRESSION_META) as ExpressionId[]).forEach((id) => {
     if (EXPRESSION_META[id].unlockLevel <= level) expressions.push(id);
@@ -184,4 +274,54 @@ export function evaluateRareUnlocks(
   if (house.pets.every((p) => p.level >= 3)) unlocked.add("starUnicorn");
   if (stars >= 120) unlocked.add("auroraFox");
   return [...unlocked];
+}
+
+export function feedForecast(pet: PetProgress): string {
+  if (pet.level >= 5) return "已经是满级成年萌宠啦，继续投喂也能收获满满爱意～";
+  const nextLv = pet.level + 1;
+  const needXp = Math.max(0, XP_PER_LEVEL[nextLv] - pet.xp);
+  const fishNeed = Math.max(1, Math.ceil(needXp / FEED_XP));
+  const unlocks = (Object.keys(ACCESSORY_META) as Exclude<AccessoryId, "none">[]).filter(
+    (id) => !ACCESSORY_META[id].daily && ACCESSORY_META[id].unlockLevel === nextLv,
+  );
+  const stage = growthLabel(growthStage(nextLv));
+  if (unlocks.length) {
+    const names = unlocks.map((id) => "【" + ACCESSORY_META[id].name + "】").join("和");
+    if (nextLv === 2 || nextLv === 4) {
+      return "再喂 " + fishNeed + " 条小鱼干升级到 Lv." + nextLv + "（" + stage + "期）并解锁" + names + "！";
+    }
+    return "再喂 " + fishNeed + " 条小鱼干即可解锁" + names + "！";
+  }
+  return "再喂 " + fishNeed + " 条小鱼干升级到 Lv." + nextLv + "（" + stage + "期）！";
+}
+
+export function clearRewards(stars: number, firstClear: boolean): { fish: number; coins: number } {
+  if (firstClear) return winRewards(Math.max(1, stars), true);
+  return { fish: Math.max(1, stars), coins: Math.max(1, stars) * 4 };
+}
+
+export function starDeltaRewards(fromStars: number, toStars: number, firstClear: boolean): { fish: number; coins: number } {
+  if (toStars <= fromStars) return { fish: 0, coins: 0 };
+  const prev = fromStars <= 0 ? { fish: 0, coins: 0 } : clearRewards(fromStars, firstClear);
+  const next = clearRewards(toStars, firstClear);
+  return { fish: Math.max(0, next.fish - prev.fish), coins: Math.max(0, next.coins - prev.coins) };
+}
+
+export function pickShardDrop(stars: number, dailyBonus: boolean): RarePetId | null {
+  const chance = dailyBonus ? 0.55 : stars >= 3 ? 0.48 : stars >= 2 ? 0.34 : 0.18;
+  if (Math.random() > chance) return null;
+  const ids: RarePetId[] = ["sakuraFold", "starUnicorn", "honeyPudding", "auroraFox"];
+  return ids[Math.floor(Math.random() * ids.length)];
+}
+
+export function addShard(house: PetHouseState, id: RarePetId, n = 1): PetHouseState {
+  if (house.rarePets.includes(id)) return house;
+  const shards = { ...emptyShards(), ...house.shards, [id]: Math.min(SHARD_NEED, (house.shards[id] ?? 0) + n) };
+  const eggs = [...house.eggs];
+  if (shards[id] >= SHARD_NEED && !eggs.includes(id) && !house.rarePets.includes(id)) eggs.push(id);
+  return { ...house, shards, eggs };
+}
+
+export function furniturePosOf(house: PetHouseState, id: FurnitureId): FurniturePos {
+  return house.furniturePos[id] ?? DEFAULT_FURNITURE_POS[id];
 }

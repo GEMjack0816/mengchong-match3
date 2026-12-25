@@ -5,6 +5,7 @@ export interface DrawAnimalOpts {
   accessory?: AccessoryId;
   idleKind?: number;
   idleQ?: number;
+  stage?: number;
 }
 
 export function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
@@ -383,6 +384,36 @@ function drawAccessory(ctx: CanvasRenderingContext2D, R: number, accessory: Acce
     ctx.fillStyle = "rgba(255,255,255,0.35)";
     ellipse(ctx, -R * 0.46, -R * 0.14, R * 0.08, R * 0.05);
     ctx.fill();
+  } else if (accessory === "moonHat") {
+    ctx.fillStyle = "#6E55B8";
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.42, -R * 0.7);
+    ctx.quadraticCurveTo(0, -R * 1.42, R * 0.42, -R * 0.7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#FFE08A";
+    starPath(ctx, R * 0.18, -R * 1.05, R * 0.12, R * 0.05);
+    ctx.fill();
+  } else if (accessory === "sakuraClip") {
+    ctx.fillStyle = "#FF9EC4";
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      ellipse(ctx, R * 0.42 + Math.cos(a) * R * 0.1, -R * 0.72 + Math.sin(a) * R * 0.1, R * 0.08, R * 0.05, a);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#FFE08A";
+    ellipse(ctx, R * 0.42, -R * 0.72, R * 0.05, R * 0.05);
+    ctx.fill();
+  } else if (accessory === "rainbowBow") {
+    ctx.fillStyle = "#FF7AA8";
+    ellipse(ctx, -R * 0.16, R * 0.48, R * 0.16, R * 0.1);
+    ctx.fill();
+    ctx.fillStyle = "#8FD3FF";
+    ellipse(ctx, R * 0.16, R * 0.48, R * 0.16, R * 0.1);
+    ctx.fill();
+    ctx.fillStyle = "#FFE08A";
+    ellipse(ctx, 0, R * 0.48, R * 0.07, R * 0.07);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -680,6 +711,39 @@ export function drawAnimal(
   ellipse(ctx, -R * 0.28, -R * 0.34, R * 0.16, R * 0.08, -0.5);
   ctx.fill();
   furTufts(ctx, R, p.accent);
+  const stage = opts.stage ?? 1;
+  if (stage <= 1) {
+    ctx.fillStyle = "#8FCB7A";
+    ctx.beginPath();
+    ctx.moveTo(0, -R * 1.02);
+    ctx.quadraticCurveTo(R * 0.16, -R * 1.22, R * 0.04, -R * 0.92);
+    ctx.quadraticCurveTo(-R * 0.02, -R * 1.08, 0, -R * 1.02);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,122,160,0.55)";
+    ellipse(ctx, -R * 0.58, R * 0.18, R * 0.16, R * 0.1);
+    ctx.fill();
+    ellipse(ctx, R * 0.58, R * 0.18, R * 0.16, R * 0.1);
+    ctx.fill();
+  } else if (stage <= 3) {
+    ctx.fillStyle = "rgba(255,255,255,0.7)";
+    ellipse(ctx, -R * 0.22, -R * 0.38, R * 0.18, R * 0.08, -0.4);
+    ctx.fill();
+  } else {
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = "#FFE08A";
+    ctx.lineWidth = R * 0.06;
+    ctx.beginPath();
+    ctx.arc(0, 0, R * 1.12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#C9A8FF";
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.7, R * 0.42);
+    ctx.quadraticCurveTo(0, R * 0.92, R * 0.7, R * 0.42);
+    ctx.quadraticCurveTo(0, R * 0.62, -R * 0.7, R * 0.42);
+    ctx.fill();
+    ctx.restore();
+  }
   drawAccessory(ctx, R, opts.accessory ?? "none");
   ctx.restore();
 }

@@ -1,12 +1,14 @@
 import type { CSSProperties } from "react";
-import type { AccessoryId, GoalKind } from "../game/types";
-import { PALETTES } from "../game/types";
+import type { AccessoryId, GoalKind, GrowthStage } from "../game/types";
+import { PALETTES, growthStage } from "../game/types";
 
 interface Props {
   t: number;
   size?: number;
   accessory?: AccessoryId;
   dimmed?: boolean;
+  level?: number;
+  mood?: "idle" | "pet" | "cute" | "sleep" | "chase";
 }
 
 function Accessory({ id, size }: { id: AccessoryId; size: number }) {
@@ -35,16 +37,65 @@ function Accessory({ id, size }: { id: AccessoryId; size: number }) {
   if (id === "scarf") {
     return <rect x={s * 0.28} y={s * 0.68} width={s * 0.44} height={s * 0.1} rx={s * 0.05} fill="#FFB3CC" />;
   }
+  if (id === "sunglasses") {
+    return (
+      <g>
+        <rect x={s * 0.22} y={s * 0.38} width={s * 0.22} height={s * 0.12} rx={s * 0.04} fill="#4A3140" />
+        <rect x={s * 0.56} y={s * 0.38} width={s * 0.22} height={s * 0.12} rx={s * 0.04} fill="#4A3140" />
+      </g>
+    );
+  }
+  if (id === "moonHat") {
+    return (
+      <g>
+        <path d={`M${s * 0.28} ${s * 0.22} Q${s * 0.5} ${s * 0.0} ${s * 0.72} ${s * 0.22} Z`} fill="#6E55B8" />
+        <circle cx={s * 0.58} cy={s * 0.12} r={s * 0.035} fill="#FFE08A" />
+      </g>
+    );
+  }
+  if (id === "sakuraClip") {
+    return (
+      <g>
+        <circle cx={s * 0.7} cy={s * 0.22} r={s * 0.05} fill="#FF9EC4" />
+        <circle cx={s * 0.76} cy={s * 0.18} r={s * 0.04} fill="#FFB3CC" />
+        <circle cx={s * 0.66} cy={s * 0.17} r={s * 0.035} fill="#FFE08A" />
+      </g>
+    );
+  }
   return (
     <g>
-      <rect x={s * 0.22} y={s * 0.38} width={s * 0.22} height={s * 0.12} rx={s * 0.04} fill="#4A3140" />
-      <rect x={s * 0.56} y={s * 0.38} width={s * 0.22} height={s * 0.12} rx={s * 0.04} fill="#4A3140" />
+      <ellipse cx={s * 0.4} cy={s * 0.72} rx={s * 0.1} ry={s * 0.06} fill="#FF7AA8" />
+      <ellipse cx={s * 0.6} cy={s * 0.72} rx={s * 0.1} ry={s * 0.06} fill="#8FD3FF" />
+      <circle cx={s * 0.5} cy={s * 0.72} r={s * 0.035} fill="#FFE08A" />
     </g>
   );
 }
 
-export function AnimalAvatar({ t, size = 36, accessory = "none", dimmed = false }: Props) {
+function StageMarks({ stage, size }: { stage: GrowthStage; size: number }) {
+  if (stage === "baby") {
+    return (
+      <g>
+        <path d={`M${size * 0.5} ${size * 0.08} Q${size * 0.58} ${size * 0.0} ${size * 0.54} ${size * 0.16}`} fill="#8FCB7A" />
+        <ellipse cx={size * 0.28} cy={size * 0.6} rx={size * 0.08} ry={size * 0.05} fill="rgba(255,122,160,0.62)" />
+        <ellipse cx={size * 0.72} cy={size * 0.6} rx={size * 0.08} ry={size * 0.05} fill="rgba(255,122,160,0.62)" />
+      </g>
+    );
+  }
+  if (stage === "grow") {
+    return <ellipse cx={size * 0.4} cy={size * 0.36} rx={size * 0.1} ry={size * 0.045} fill="rgba(255,255,255,0.78)" />;
+  }
+  return (
+    <g>
+      <circle cx={size * 0.5} cy={size * 0.5} r={size * 0.46} fill="none" stroke="#FFE08A" strokeWidth={size * 0.03} opacity="0.7" />
+      <path d={`M${size * 0.22} ${size * 0.7} Q${size * 0.5} ${size * 0.92} ${size * 0.78} ${size * 0.7}`} fill="#C9A8FF" opacity="0.85" />
+    </g>
+  );
+}
+
+export function AnimalAvatar({ t, size = 36, accessory = "none", dimmed = false, level = 1, mood = "idle" }: Props) {
   const p = PALETTES[t] ?? PALETTES[0];
+  const stage = growthStage(level);
+  const sleeping = mood === "sleep";
   const style: CSSProperties = { width: size, height: size, display: "block", opacity: dimmed ? 0.55 : 1, filter: dimmed ? "grayscale(0.15)" : undefined };
   return (
     <svg viewBox={`0 0 ${size} ${size}`} style={style} aria-hidden>
@@ -105,23 +156,48 @@ export function AnimalAvatar({ t, size = 36, accessory = "none", dimmed = false 
       )}
       <ellipse cx={size * 0.5} cy={size * 0.52} rx={size * 0.34} ry={size * 0.3} fill={`url(#face-${t}-${size})`} />
       <ellipse cx={size * 0.38} cy={size * 0.4} rx={size * 0.08} ry={size * 0.04} fill="rgba(255,255,255,0.7)" />
-      {t !== 3 && (
+      {sleeping ? (
         <>
-          <ellipse cx={size * 0.38} cy={size * 0.5} rx={size * 0.045} ry={size * 0.055} fill="#3E2A36" />
-          <ellipse cx={size * 0.62} cy={size * 0.5} rx={size * 0.045} ry={size * 0.055} fill="#3E2A36" />
-          <circle cx={size * 0.365} cy={size * 0.485} r={size * 0.016} fill="#fff" />
-          <circle cx={size * 0.605} cy={size * 0.485} r={size * 0.016} fill="#fff" />
+          <path d={`M${size * 0.32} ${size * 0.5} Q${size * 0.38} ${size * 0.54} ${size * 0.44} ${size * 0.5}`} stroke="#3E2A36" strokeWidth={size * 0.03} fill="none" />
+          <path d={`M${size * 0.56} ${size * 0.5} Q${size * 0.62} ${size * 0.54} ${size * 0.68} ${size * 0.5}`} stroke="#3E2A36" strokeWidth={size * 0.03} fill="none" />
         </>
-      )}
-      {t === 3 && (
+      ) : mood === "pet" || mood === "cute" ? (
         <>
-          <circle cx={size * 0.32} cy={size * 0.28} r={size * 0.03} fill="#2F3B2F" />
-          <circle cx={size * 0.68} cy={size * 0.28} r={size * 0.03} fill="#2F3B2F" />
+          <path d={`M${size * 0.32} ${size * 0.5} Q${size * 0.38} ${size * 0.46} ${size * 0.44} ${size * 0.5}`} stroke="#3E2A36" strokeWidth={size * 0.03} fill="none" />
+          <path d={`M${size * 0.56} ${size * 0.5} Q${size * 0.62} ${size * 0.46} ${size * 0.68} ${size * 0.5}`} stroke="#3E2A36" strokeWidth={size * 0.03} fill="none" />
+        </>
+      ) : (
+        <>
+          {t !== 3 && (
+            <>
+              <ellipse cx={size * 0.38} cy={size * 0.5} rx={size * 0.045} ry={size * 0.055} fill="#3E2A36" />
+              <ellipse cx={size * 0.62} cy={size * 0.5} rx={size * 0.045} ry={size * 0.055} fill="#3E2A36" />
+              <circle cx={size * 0.365} cy={size * 0.485} r={size * 0.016} fill="#fff" />
+              <circle cx={size * 0.605} cy={size * 0.485} r={size * 0.016} fill="#fff" />
+            </>
+          )}
+          {t === 3 && (
+            <>
+              <circle cx={size * 0.32} cy={size * 0.28} r={size * 0.03} fill="#2F3B2F" />
+              <circle cx={size * 0.68} cy={size * 0.28} r={size * 0.03} fill="#2F3B2F" />
+            </>
+          )}
         </>
       )}
       <ellipse cx={size * 0.3} cy={size * 0.6} rx={size * 0.07} ry={size * 0.045} fill="rgba(255,122,160,0.5)" />
       <ellipse cx={size * 0.7} cy={size * 0.6} rx={size * 0.07} ry={size * 0.045} fill="rgba(255,122,160,0.5)" />
+      <StageMarks stage={stage} size={size} />
       <Accessory id={accessory} size={size} />
+      {mood === "pet" && (
+        <text x={size * 0.78} y={size * 0.22} fontSize={size * 0.22}>
+          ❤
+        </text>
+      )}
+      {sleeping && (
+        <text x={size * 0.7} y={size * 0.2} fontSize={size * 0.18} fill="#6E55B8">
+          Zzz
+        </text>
+      )}
     </svg>
   );
 }

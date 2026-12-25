@@ -34,7 +34,7 @@ export function ChapterMapModal({ currentLevel, maxUnlocked, records, onClose, o
   const overlay: CSSProperties = {
     position: "fixed",
     inset: 0,
-    background: "rgba(90,58,72,0.28)",
+    background: "rgba(70, 62, 88, 0.28)",
     display: "flex",
     alignItems: "flex-end",
     justifyContent: "center",

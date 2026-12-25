@@ -7,11 +7,11 @@ export type GrokTheme = {
 
 const MACARON_THEME: GrokTheme = {
   kind: "light",
-  bg: { base: "#FFF7FB" },
+  bg: { base: "#FDFBF7" },
   text: {
-    primary: "#5A3A48",
-    secondary: "#8A6A78",
-    tertiary: "#B08998",
+    primary: "#3F3A4A",
+    secondary: "#6B6580",
+    tertiary: "#9A94A8",
   },
   font: {
     family:
