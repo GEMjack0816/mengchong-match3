@@ -1,28 +1,30 @@
 import { useMemo, useState } from "react";
 import type { CSSProperties } from "react";
-import { CHAPTERS, chapterOf, getLevel } from "../game/chapters";
-import type { LevelRecord } from "../game/types";
-import { MAX_LEVEL } from "../game/types";
+import { CHAPTERS, chapterOf } from "../game/chapters";
+import { chestReward } from "../game/petHouseData";
+import type { LevelRecord, PetHouseState } from "../game/types";
+import { MAX_LEVEL, isChallengeLevel, isMilestoneChest } from "../game/types";
+import { AnimalAvatar } from "./AnimalAvatar";
+import { ChapterScene } from "./ChapterScene";
 
 interface Props {
   currentLevel: number;
   maxUnlocked: number;
   records: Record<string, LevelRecord>;
+  house: PetHouseState;
   onClose: () => void;
   onPick: (level: number) => void;
+  onClaimChest: (level: number) => void;
 }
 
-function Stars({ n }: { n: number }) {
-  return (
-    <span className="map-stars" aria-label={n + " 星"}>
-      {[1, 2, 3].map((i) => (
-        <span key={i} className={i <= n ? "lit" : ""} />
-      ))}
-    </span>
-  );
+function nodePos(index: number, total: number): { x: number; y: number } {
+  const t = total <= 1 ? 0 : index / (total - 1);
+  const x = 50 + Math.sin(index * 0.72) * 28;
+  const y = 7 + t * 86;
+  return { x, y };
 }
 
-export function ChapterMapModal({ currentLevel, maxUnlocked, records, onClose, onPick }: Props) {
+export function ChapterMapModal({ currentLevel, maxUnlocked, records, house, onClose, onPick, onClaimChest }: Props) {
   const initial = chapterOf(currentLevel).id;
   const [chapterId, setChapterId] = useState(initial);
   const [preview, setPreview] = useState(false);
@@ -30,6 +32,8 @@ export function ChapterMapModal({ currentLevel, maxUnlocked, records, onClose, o
   const totalStars = useMemo(() => Object.values(records).reduce((s, r) => s + (r.stars || 0), 0), [records]);
   const levels = [];
   for (let i = chapter.from; i <= chapter.to; i++) levels.push(i);
+  const companion = house.pets[house.companionPet] ?? house.pets[0];
+  const standLevel = Math.min(maxUnlocked, chapter.to);
 
   const overlay: CSSProperties = {
     position: "fixed",
@@ -42,12 +46,19 @@ export function ChapterMapModal({ currentLevel, maxUnlocked, records, onClose, o
     padding: "12px 8px calc(12px + env(safe-area-inset-bottom))",
   };
 
+  const path = levels
+    .map((_, i) => {
+      const p = nodePos(i, levels.length);
+      return (i === 0 ? "M" : "L") + (p.x / 100) * 320 + " " + (p.y / 100) * 420;
+    })
+    .join(" ");
+
   return (
     <div style={overlay} role="dialog" aria-label="关卡地图" data-testid="chapter-map">
       <div className="house-sheet map-sheet" style={{ background: chapter.bg }}>
         <div className="house-head">
           <div>
-            <div className="house-title">🗺️ 萌宠地图</div>
+            <div className="house-title">🗺️ 冒险小路</div>
             <div className="house-wallet">
               总星数 {totalStars} / {MAX_LEVEL * 3} · 已解锁 {maxUnlocked} 关
             </div>
@@ -75,26 +86,63 @@ export function ChapterMapModal({ currentLevel, maxUnlocked, records, onClose, o
           </button>
         </div>
         {preview && <div className="preview-box">{chapter.preview}</div>}
-        <div className="level-grid">
-          {levels.map((lv) => {
+        <div className="adventure-map" data-testid="adventure-map">
+          <ChapterScene chapter={chapter} />
+          <svg className="adventure-path" viewBox="0 0 320 420" preserveAspectRatio="none">
+            <path d={path} fill="none" stroke="#F6E2C4" strokeWidth="14" strokeLinecap="round" />
+            <path d={path} fill="none" stroke="#E8C9A0" strokeWidth="6" strokeLinecap="round" strokeDasharray="8 8" />
+          </svg>
+          {levels.map((lv, i) => {
             const locked = lv > maxUnlocked;
             const rec = records[String(lv)];
-            const def = getLevel(lv);
+            const pos = nodePos(i, levels.length);
+            const chest = isMilestoneChest(lv);
+            const challenge = isChallengeLevel(lv);
+            const claimed = house.claimedChests.includes(lv);
+            const canClaim = chest && !!rec?.cleared && !claimed;
             return (
-              <button
-                key={lv}
-                type="button"
-                className={"level-node" + (lv === currentLevel ? " current" : "") + (locked ? " locked" : "")}
-                disabled={locked}
-                onClick={() => onPick(lv)}
-                data-testid={"level-" + lv}
-              >
-                <div className="lv-num">{locked ? "🔒" : lv}</div>
-                <Stars n={rec?.stars ?? 0} />
-                <div className="lv-meta">{def.moves}步</div>
-              </button>
+              <div key={lv} className="adv-node-wrap" style={{ left: pos.x + "%", top: pos.y + "%" }}>
+                <button
+                  type="button"
+                  className={
+                    "level-node adv-node" +
+                    (lv === currentLevel ? " current" : "") +
+                    (locked ? " locked" : "") +
+                    (challenge ? " challenge" : "")
+                  }
+                  disabled={locked}
+                  onClick={() => onPick(lv)}
+                  data-testid={"level-" + lv}
+                >
+                  <div className="lv-num">{locked ? "🔒" : challenge ? "👑" + lv : lv}</div>
+                  <div className="map-stars">
+                    {[1, 2, 3].map((s) => (
+                      <span key={s} className={s <= (rec?.stars ?? 0) ? "lit" : ""} />
+                    ))}
+                  </div>
+                  {challenge && <div className="challenge-tag">主题挑战</div>}
+                </button>
+                {chest && (
+                  <button
+                    type="button"
+                    className={"chest-btn" + (canClaim ? " ready" : "") + (claimed ? " opened" : "")}
+                    disabled={!canClaim}
+                    onClick={() => onClaimChest(lv)}
+                    data-testid={"chest-" + lv}
+                    aria-label={"第" + lv + "关宝箱"}
+                  >
+                    {claimed ? "📭" : "🎁"}
+                  </button>
+                )}
+                {lv === standLevel && standLevel >= chapter.from && standLevel <= chapter.to && (
+                  <div className="map-companion" data-testid="map-companion">
+                    <AnimalAvatar t={house.companionPet} size={36} accessory={companion.worn} level={companion.level} />
+                  </div>
+                )}
+              </div>
             );
           })}
+          <div className="map-chest-hint">每 5 关有宝箱 · 每 20 关是主题挑战 · 奖励含金币 {chestReward(5).coins}+</div>
         </div>
       </div>
     </div>

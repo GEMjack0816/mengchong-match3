@@ -29,6 +29,9 @@ export type GrowthStage = "baby" | "grow" | "adult";
 export type RoomThemeId = "strawberry" | "cream" | "mint" | "starry";
 export type DailyQuestKind = "clearAnimals" | "makeSpecial" | "clearLevel";
 export type PetAction = "pet" | "cute" | "sleep" | "chase";
+export type ItemId = "hammer" | "shuffle" | "wand" | "gift";
+export type AimMode = "none" | "hammer" | "wand";
+export type DayPeriod = "dawn" | "day" | "dusk" | "night";
 
 export interface Piece {
   id: number;
@@ -149,6 +152,8 @@ export interface Hud {
   mode: Mode;
   bonus: boolean;
   lastMoveWin: boolean;
+  skillCharge: number;
+  aimMode: AimMode;
 }
 
 export interface Palette {
@@ -257,6 +262,7 @@ export interface BoardSnapshot {
   nextId: number;
   overlay: Overlay;
   phase: Phase;
+  skillCharge: number;
 }
 
 export interface LevelRecord {
@@ -320,6 +326,17 @@ export interface PetHouseState {
   companionPet: number;
   roomTheme: RoomThemeId;
   dailyOutfits: AccessoryId[];
+  items: ItemInventory;
+  claimedChests: number[];
+  challengeClaimed: number[];
+  skillCharge: number;
+}
+
+export interface ItemInventory {
+  hammer: number;
+  shuffle: number;
+  wand: number;
+  gift: number;
 }
 
 export interface SaveData {
@@ -361,7 +378,7 @@ export const N = 8;
 export const LOGICAL = 400;
 export const CELL = LOGICAL / N;
 export const POP_MS = 340;
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const SAVE_KEY = "mengchong-match3:save:v3";
 export const SHARD_NEED = 5;
 export const FEED_XP = 18;
@@ -370,6 +387,15 @@ export const CUTE_FONT =
 export const MACARON = ["#FFB3CC", "#FFD1A8", "#F3C79A", "#BDE8B0", "#FFE79A", "#D3C4FA"];
 export const COMBO_WORDS = ["噗叽~", "好甜!", "贴贴!", "超萌连击!", "甜度爆表!"];
 export const MAX_LEVEL = 100;
+export const SKILL_MAX = 100;
+export const DEFAULT_ITEMS: ItemInventory = { hammer: 2, shuffle: 2, wand: 2, gift: 1 };
+export const ITEM_PRICES: Record<ItemId, number> = { hammer: 18, shuffle: 22, wand: 26, gift: 36 };
+export const ITEM_META: Record<ItemId, { name: string; emoji: string; desc: string }> = {
+  hammer: { name: "小锤子", emoji: "🔨", desc: "点选任意一格，砸掉棋子或障碍" },
+  shuffle: { name: "洗牌", emoji: "🔄", desc: "立刻打乱棋盘，不消耗步数" },
+  wand: { name: "魔法棒", emoji: "🪄", desc: "把一颗普通棋子变成特殊方块" },
+  gift: { name: "幸运礼盒", emoji: "🎁", desc: "随机两格生成特殊方块" },
+};
 
 export const PALETTES: Palette[] = [
   { tile: "#FFD6E3", tileEdge: "#F6A9C3", face: "#FFF5F8", ear: "#FFF5F8", inner: "#FFA8C6", accent: "#E85C86", name: "草莓小兔" },
@@ -421,6 +447,22 @@ export function growthLabel(stage: GrowthStage): string {
   if (stage === "adult") return "成年";
   if (stage === "grow") return "成长";
   return "幼年";
+}
+
+export function dayPeriodOf(d = new Date()): DayPeriod {
+  const h = d.getHours();
+  if (h >= 6 && h < 9) return "dawn";
+  if (h >= 9 && h < 17) return "day";
+  if (h >= 17 && h < 19) return "dusk";
+  return "night";
+}
+
+export function isMilestoneChest(level: number): boolean {
+  return level >= 5 && level <= MAX_LEVEL && level % 5 === 0;
+}
+
+export function isChallengeLevel(level: number): boolean {
+  return level >= 20 && level <= MAX_LEVEL && level % 20 === 0;
 }
 
 export function localDateKey(d = new Date()): string {

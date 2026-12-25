@@ -6,12 +6,14 @@ import type {
   ExpressionId,
   FurnitureId,
   FurniturePos,
+  ItemId,
+  ItemInventory,
   PetHouseState,
   PetProgress,
   RarePetId,
   RoomThemeId,
 } from "./types";
-import { FEED_XP, SHARD_NEED, growthLabel, growthStage, localDateKey } from "./types";
+import { DEFAULT_ITEMS, FEED_XP, SHARD_NEED, SKILL_MAX, growthLabel, growthStage, localDateKey } from "./types";
 
 export const XP_PER_LEVEL = [0, 40, 110, 220, 380, 600];
 
@@ -181,7 +183,49 @@ export function defaultPetHouse(): PetHouseState {
     companionPet: 0,
     roomTheme: "strawberry",
     dailyOutfits: [],
+    items: { ...DEFAULT_ITEMS },
+    claimedChests: [],
+    challengeClaimed: [],
+    skillCharge: 0,
   };
+}
+
+export function isOutfitUnlocked(house: PetHouseState, petId: number, outfitId: AccessoryId): boolean {
+  if (outfitId === "none") return true;
+  const pet = house.pets[petId];
+  if (!pet) return false;
+  if (pet.unlockedAccessories.includes(outfitId)) return true;
+  return house.dailyOutfits.includes(outfitId);
+}
+
+export function sanitizeItems(raw: unknown): ItemInventory {
+  const base = { ...DEFAULT_ITEMS };
+  if (!raw || typeof raw !== "object") return base;
+  const o = raw as Record<string, unknown>;
+  const n = (k: ItemId): number => {
+    const v = o[k];
+    return typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : base[k];
+  };
+  return { hammer: n("hammer"), shuffle: n("shuffle"), wand: n("wand"), gift: n("gift") };
+}
+
+export function skillChargeGain(level: number, animals: number): number {
+  const rate = level >= 4 ? 7 : level >= 2 ? 5.5 : 4.2;
+  return Math.min(SKILL_MAX, Math.round(animals * rate));
+}
+
+export function chestReward(level: number): { fish: number; coins: number; item?: ItemId; shard: boolean } {
+  const items: ItemId[] = ["hammer", "shuffle", "wand", "gift"];
+  return {
+    fish: 4 + Math.floor(level / 10),
+    coins: 24 + level,
+    item: items[(level / 5) % items.length],
+    shard: level % 10 === 0,
+  };
+}
+
+export function challengeBonus(): { fish: number; coins: number } {
+  return { fish: 8, coins: 48 };
 }
 
 export function defaultDaily(date = localDateKey()): DailyState {

@@ -25,6 +25,7 @@ import {
 } from "./draw";
 import type {
   AccessoryId,
+  AimMode,
   Banner,
   Beam,
   BoardSnapshot,
@@ -41,6 +42,7 @@ import type {
   Phase,
   Piece,
   PortalPair,
+  RarePetId,
   Ring,
   SavedPiece,
   Sp,
@@ -56,6 +58,7 @@ import {
   N,
   PALETTES,
   POP_MS,
+  SKILL_MAX,
   clamp,
   easeInOut,
   easeOutBack,
@@ -65,6 +68,7 @@ import {
   rand,
   starsForScore,
 } from "./types";
+import { skillChargeGain } from "./petHouseData";
 
 export interface GameHooks {
   onHud: (h: Hud) => void;
@@ -74,8 +78,10 @@ export interface GameHooks {
   onWinReady?: (info: { level: number; score: number; stars: number; lastMoveWin: boolean }) => void;
   onBonusProgress?: (info: { level: number; score: number; stars: number }) => void;
   onMatchStats?: (info: { animals: number; specials: number; combo: number }) => void;
+  onSkillCharge?: (charge: number) => void;
   getWorn?: (t: number) => AccessoryId;
   getPetLevel?: (t: number) => number;
+  getCompanion?: () => { pet: number; level: number; rare: RarePetId | null };
 }
 
 export class Game {
@@ -123,6 +129,8 @@ export class Game {
   confettiUntil = 0;
   winSettled = false;
   rainbowChargeUntil = 0;
+  skillCharge = 0;
+  aimMode: AimMode = "none";
 
   constructor(hooks: GameHooks) {
     this.hooks = hooks;
@@ -170,6 +178,8 @@ export class Game {
     this.skipBonus = false;
     this.winSettled = false;
     this.rainbowChargeUntil = 0;
+    this.skillCharge = 0;
+    this.aimMode = "none";
     this.applyLevelObstacles(mode === "level" ? def : null);
     this.fillFresh();
     this.lastAction = this.time;
@@ -222,6 +232,7 @@ export class Game {
           : "win"
         : this.overlay,
       phase: this.winSettled ? "over" : this.phase === "busy" || this.phase === "bonus" ? "idle" : this.phase,
+      skillCharge: this.skillCharge,
     };
   }
 
@@ -230,7 +241,7 @@ export class Game {
     this.level = snap.level;
     this.score = snap.score;
     this.moves = snap.moves;
-    this.goals = snap.goals.map((g) => ({ ...g }));
+    this.goals = (snap.goals ?? []).map((g) => ({ ...g }));
     this.goalScore = snap.goalScore;
     this.star2 = snap.star2;
     this.star3 = snap.star3;
@@ -258,6 +269,9 @@ export class Game {
     this.lastMoveWin = false;
     this.winSettled = this.overlay === "win" || this.overlay === "allclear";
     this.rainbowChargeUntil = 0;
+    this.skillCharge = Math.max(0, Math.min(SKILL_MAX, snap.skillCharge ?? 0));
+    this.aimMode = "none";
+    if (this.winSettled) this.completeCollectGoals();
     for (let r = 0; r < N; r++) {
       const row: (Piece | null)[] = [];
       for (let c = 0; c < N; c++) {
@@ -341,6 +355,13 @@ export class Game {
     return starsForScore(this.score, this.star2, this.star3, this.goalsDone() || this.winSettled);
   }
 
+  completeCollectGoals(): void {
+    for (const g of this.goals) {
+      if (g.kind === "score") g.n = Math.min(0, g.total - this.score);
+      else g.n = 0;
+    }
+  }
+
   presentSettledWin(score: number, stars: number, lastMoveWin: boolean): void {
     this.score = Math.max(this.score, score);
     this.winSettled = true;
@@ -349,8 +370,19 @@ export class Game {
     this.lastMoveWin = lastMoveWin;
     this.bonusLeft = 0;
     this.moves = 0;
+    this.completeCollectGoals();
     void stars;
     this.syncHud(true);
+  }
+
+  movesUsed(): number {
+    if (this.mode === "relax") return this.moves;
+    const start = getLevel(this.level).moves;
+    return Math.max(0, start - this.moves);
+  }
+
+  isRoundActive(): boolean {
+    return this.overlay === "none" && this.phase !== "over";
   }
 
   syncHud(force = false): void {
@@ -371,6 +403,8 @@ export class Game {
       stars,
       this.phase,
       this.lastMoveWin ? 1 : 0,
+      this.skillCharge,
+      this.aimMode,
     ].join("|");
     if (!force && key === this.hudKey) return;
     this.hudKey = key;
@@ -389,6 +423,8 @@ export class Game {
       mode: this.mode,
       bonus: this.phase === "bonus",
       lastMoveWin: this.lastMoveWin,
+      skillCharge: this.skillCharge,
+      aimMode: this.aimMode,
     });
   }
 
@@ -580,6 +616,10 @@ export class Game {
     if (this.phase !== "idle") return;
     const cell = this.cellFromXY(x, y);
     if (cell < 0) return;
+    if (this.aimMode !== "none") {
+      this.applyAim(cell, sfx);
+      return;
+    }
     this.pointer = { x, y, cell, moved: false };
     this.lastAction = this.time;
     this.hint = null;
@@ -1120,6 +1160,7 @@ export class Game {
         specials: 0,
         combo: this.combo,
       });
+      this.addSkillCharge(n);
       if (this.combo >= 2) {
         const word = COMBO_WORDS[Math.min(COMBO_WORDS.length - 1, this.combo - 2)];
         const cxp = clamp(sx / n, 80, LOGICAL - 80);
@@ -1358,6 +1399,7 @@ export class Game {
   finishWin(sfx: Sfx): void {
     this.phase = "over";
     this.winSettled = true;
+    this.completeCollectGoals();
     this.overlay = this.level >= MAX_LEVEL ? "allclear" : "win";
     sfx.play("win");
     sfx.play("star");
@@ -1947,5 +1989,304 @@ export class Game {
     }
     ctx.restore();
     ctx.restore();
+  }
+
+  addSkillCharge(animals: number): void {
+    if (animals <= 0 || this.overlay !== "none") return;
+    const info = this.hooks.getCompanion?.();
+    const level = info?.level ?? this.hooks.getPetLevel?.(info?.pet ?? 0) ?? 1;
+    this.skillCharge = Math.min(SKILL_MAX, this.skillCharge + skillChargeGain(level, animals));
+    this.hooks.onSkillCharge?.(this.skillCharge);
+    this.syncHud();
+  }
+
+  setAim(mode: AimMode): void {
+    if (this.overlay !== "none") return;
+    if (this.phase !== "idle" && this.aimMode !== mode) return;
+    this.aimMode = this.aimMode === mode ? "none" : mode;
+    this.selected = null;
+    this.syncHud(true);
+  }
+
+  applyAim(cell: number, sfx: Sfx): void {
+    const mode = this.aimMode;
+    this.aimMode = "none";
+    if (mode === "hammer") this.hammerAt(cell, sfx);
+    else if (mode === "wand") this.wandAt(cell, sfx);
+    else this.syncHud(true);
+  }
+
+  hammerAt(cell: number, sfx: Sfx): boolean {
+    if (this.phase !== "idle" || this.overlay !== "none") return false;
+    const r = Math.floor(cell / N);
+    const c = cell % N;
+    this.popBubble(r, c, sfx);
+    this.clearHoney(r, c, sfx);
+    this.unlockChain(r, c, sfx);
+    this.hitIce(r, c, sfx);
+    const p = this.grid[r][c];
+    if (!p) {
+      this.phase = "busy";
+      this.after(80, () => this.settle(sfx));
+      this.syncHud(true);
+      this.hooks.onSettled?.();
+      return true;
+    }
+    this.phase = "busy";
+    this.combo = 1;
+    const removed = new Set<number>([cell]);
+    const kept = new Set<number>();
+    const queue: number[] = [];
+    if (p.sp !== "none") {
+      queue.push(cell);
+      const seen = new Set<number>();
+      while (queue.length) {
+        const k = queue.shift() as number;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        this.activate(k, removed, kept, queue, p.t, sfx);
+      }
+    }
+    this.applyClear({ removed, kept }, sfx, cell);
+    this.hooks.onSettled?.();
+    return true;
+  }
+
+  wandAt(cell: number, sfx: Sfx): boolean {
+    if (this.phase !== "idle" || this.overlay !== "none") return false;
+    const r = Math.floor(cell / N);
+    const c = cell % N;
+    const p = this.grid[r][c];
+    if (!p || p.sp !== "none" || p.chained) {
+      sfx.play("invalid");
+      this.syncHud(true);
+      return false;
+    }
+    p.sp = rand(3) === 0 ? "heart" : rand(2) === 0 ? "row" : "col";
+    p.appearAt = this.time;
+    sfx.play("special");
+    this.hooks.onMatchStats?.({ animals: 0, specials: 1, combo: this.combo });
+    this.syncHud(true);
+    this.hooks.onSettled?.();
+    return true;
+  }
+
+  shuffleBoard(sfx: Sfx): boolean {
+    if (this.phase !== "idle" || this.overlay !== "none") return false;
+    this.phase = "busy";
+    this.banner("洗牌成功", "小动物们重新排好队啦～", "#8FB8E8", 1200);
+    this.reshuffle(sfx);
+    this.hooks.onSettled?.();
+    return true;
+  }
+
+  openGift(sfx: Sfx): boolean {
+    if (this.phase !== "idle" || this.overlay !== "none") return false;
+    const spots: number[] = [];
+    for (let i = 0; i < N * N; i++) {
+      const p = this.grid[Math.floor(i / N)][i % N];
+      if (p && p.sp === "none" && !p.chained) spots.push(i);
+    }
+    if (spots.length < 1) {
+      sfx.play("invalid");
+      return false;
+    }
+    const kinds: Sp[] = ["row", "col", "heart", "rainbow"];
+    let made = 0;
+    while (spots.length && made < 2) {
+      const idx = rand(spots.length);
+      const cell = spots.splice(idx, 1)[0];
+      const p = this.grid[Math.floor(cell / N)][cell % N];
+      if (!p) continue;
+      p.sp = kinds[rand(kinds.length)];
+      p.appearAt = this.time;
+      made++;
+    }
+    sfx.play("special");
+    this.banner("幸运礼盒", "两颗特殊方块降临棋盘！", "#E0A100", 1200);
+    this.hooks.onMatchStats?.({ animals: 0, specials: made, combo: this.combo });
+    this.syncHud(true);
+    this.hooks.onSettled?.();
+    return made > 0;
+  }
+
+  placeSpecial(sp: Sp): boolean {
+    const spots: number[] = [];
+    for (let i = 0; i < N * N; i++) {
+      const p = this.grid[Math.floor(i / N)][i % N];
+      if (p && p.sp === "none" && !p.chained) spots.push(i);
+    }
+    if (!spots.length) return false;
+    const cell = spots[rand(spots.length)];
+    const p = this.grid[Math.floor(cell / N)][cell % N];
+    if (!p) return false;
+    p.sp = sp;
+    p.appearAt = this.time;
+    return true;
+  }
+
+  blastCells(cells: number[], sfx: Sfx): void {
+    const removed = new Set<number>();
+    const kept = new Set<number>();
+    const queue: number[] = [];
+    for (const i of cells) this.clearPiece(i, removed, kept, queue);
+    const seen = new Set<number>();
+    while (queue.length) {
+      const k = queue.shift() as number;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const p = this.grid[Math.floor(k / N)][k % N];
+      this.activate(k, removed, kept, queue, p?.t ?? -1, sfx);
+    }
+    this.phase = "busy";
+    this.combo = Math.max(1, this.combo);
+    this.applyClear({ removed, kept }, sfx, cells[0] ?? 0);
+  }
+
+  castCompanionSkill(sfx: Sfx): boolean {
+    if (this.phase !== "idle" || this.overlay !== "none") return false;
+    if (this.skillCharge < SKILL_MAX) {
+      sfx.play("invalid");
+      return false;
+    }
+    const info = this.hooks.getCompanion?.() ?? { pet: 0, level: 1, rare: null };
+    this.skillCharge = 0;
+    this.hooks.onSkillCharge?.(0);
+    sfx.play("cheer");
+    const boost = info.level >= 4 ? 2 : info.level >= 2 ? 1 : 0;
+    if (info.rare) {
+      this.banner("稀有萌宠技能", "星光连消降临！", "#8E74E0", 1300);
+      const cells: number[] = [];
+      for (let i = 0; i < N * N; i++) cells.push(i);
+      this.placeSpecial("heart");
+      this.placeSpecial(rand(2) === 0 ? "row" : "col");
+      const color = rand(6);
+      const extra: number[] = [];
+      for (let i = 0; i < N * N; i++) {
+        const p = this.grid[Math.floor(i / N)][i % N];
+        if (p && p.t === color) extra.push(i);
+      }
+      this.blastCells(extra.slice(0, 10 + boost * 4), sfx);
+      this.hooks.onSettled?.();
+      return true;
+    }
+    if (info.pet === 0) {
+      this.placeSpecial(rand(2) === 0 ? "row" : "col");
+      this.placeSpecial(rand(2) === 0 ? "row" : "col");
+      if (boost) this.placeSpecial("heart");
+      this.banner("草莓爱心", "小兔送来条纹与爱心～", "#FF8FB1", 1200);
+      this.syncHud(true);
+      this.hooks.onSettled?.();
+      return true;
+    }
+    if (info.pet === 1) {
+      let bestR = 0;
+      let bestC = 0;
+      let best = -1;
+      for (let r = 0; r < N; r++) {
+        let n = 0;
+        for (let c = 0; c < N; c++) {
+          const p = this.grid[r][c];
+          if (p && this.goals.some((g) => g.kind === "animal" && g.t === p.t && g.n > 0)) n++;
+        }
+        if (n > best) {
+          best = n;
+          bestR = r;
+        }
+      }
+      best = -1;
+      for (let c = 0; c < N; c++) {
+        let n = 0;
+        for (let r = 0; r < N; r++) {
+          const p = this.grid[r][c];
+          if (p && this.goals.some((g) => g.kind === "animal" && g.t === p.t && g.n > 0)) n++;
+        }
+        if (n > best) {
+          best = n;
+          bestC = c;
+        }
+      }
+      const cells: number[] = [];
+      for (let k = 0; k < N; k++) {
+        cells.push(bestR * N + k);
+        cells.push(k * N + bestC);
+      }
+      this.banner("奶油猫爪", "横扫一整行和一整列！", "#F2B98A", 1200);
+      this.blastCells(cells, sfx);
+      this.hooks.onSettled?.();
+      return true;
+    }
+    if (info.pet === 2) {
+      let br = 3;
+      let bc = 3;
+      let best = -1;
+      for (let r = 1; r < N - 1; r++)
+        for (let c = 1; c < N - 1; c++) {
+          let n = 0;
+          for (let dr = -1; dr <= 1; dr++)
+            for (let dc = -1; dc <= 1; dc++) if (this.grid[r + dr][c + dc]) n++;
+          if (n > best) {
+            best = n;
+            br = r;
+            bc = c;
+          }
+        }
+      const cells: number[] = [];
+      const rad = boost ? 2 : 1;
+      for (let dr = -rad; dr <= rad; dr++)
+        for (let dc = -rad; dc <= rad; dc++) {
+          const rr = br + dr;
+          const cc = bc + dc;
+          if (rr >= 0 && cc >= 0 && rr < N && cc < N) cells.push(rr * N + cc);
+        }
+      this.banner("蜂蜜爆破", "甜蜜 3×3 大范围开花！", "#D2A77E", 1200);
+      this.blastCells(cells, sfx);
+      this.hooks.onSettled?.();
+      return true;
+    }
+    if (info.pet === 3) {
+      const need = this.goals.find((g) => g.kind === "animal" && g.n > 0);
+      const cells: number[] = [];
+      if (need) {
+        for (let i = 0; i < N * N && cells.length < 5 + boost; i++) {
+          const p = this.grid[Math.floor(i / N)][i % N];
+          if (p && p.t === need.t) cells.push(i);
+        }
+      }
+      if (cells.length < 3) {
+        for (let r = 0; r < N && cells.length < 3 + boost; r++)
+          for (let c = 0; c < N && cells.length < 3 + boost; c++) {
+            if (this.ice[r][c] > 0 || this.honey[r][c] || this.bubbles[r][c] || this.chains[r][c]) cells.push(r * N + c);
+          }
+      }
+      this.banner("抹茶跳跃", "小蛙清掉最需要的目标！", "#9CD79A", 1200);
+      if (cells.length) this.blastCells(cells, sfx);
+      else this.syncHud(true);
+      this.hooks.onSettled?.();
+      return true;
+    }
+    if (info.pet === 4) {
+      this.placeSpecial("rainbow");
+      if (boost) this.placeSpecial("rainbow");
+      this.banner("柠檬彩虹", "彩色彩虹星星出现啦！", "#EED27A", 1200);
+      this.syncHud(true);
+      this.hooks.onSettled?.();
+      return true;
+    }
+    const counts = new Array<number>(6).fill(0);
+    for (let i = 0; i < N * N; i++) {
+      const p = this.grid[Math.floor(i / N)][i % N];
+      if (p) counts[p.t]++;
+    }
+    const color = counts.indexOf(Math.max(...counts));
+    const cells: number[] = [];
+    for (let i = 0; i < N * N && cells.length < 6 + boost * 2; i++) {
+      const p = this.grid[Math.floor(i / N)][i % N];
+      if (p && p.t === color) cells.push(i);
+    }
+    this.banner("芋泥连锁", "同色萌宠一起连爆！", "#BCAAEF", 1200);
+    this.blastCells(cells, sfx);
+    this.hooks.onSettled?.();
+    return true;
   }
 }
