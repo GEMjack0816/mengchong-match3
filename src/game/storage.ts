@@ -1,19 +1,34 @@
-import { defaultPetHouse, defaultPetProgress } from "./petHouseData";
+import { defaultDaily, defaultPetHouse, defaultPetProgress, emptyShards, ensureDaily, DEFAULT_FURNITURE_POS } from "./petHouseData";
 import type {
   AccessoryId,
   BoardSnapshot,
+  DailyQuest,
+  DailyState,
   ExpressionId,
   FurnitureId,
+  FurniturePos,
   LevelRecord,
   Mode,
+  PendingClear,
   PetHouseState,
   PetProgress,
   RarePetId,
+  RoomThemeId,
   SaveData,
 } from "./types";
-import { MAX_LEVEL, SAVE_KEY, SAVE_VERSION } from "./types";
+import { MAX_LEVEL, SAVE_KEY, SAVE_VERSION, SHARD_NEED, localDateKey } from "./types";
 
-const ACCESSORIES: AccessoryId[] = ["none", "bow", "crown", "strawberry", "scarf", "sunglasses"];
+const ACCESSORIES: AccessoryId[] = [
+  "none",
+  "bow",
+  "crown",
+  "strawberry",
+  "scarf",
+  "sunglasses",
+  "moonHat",
+  "sakuraClip",
+  "rainbowBow",
+];
 const EXPRESSIONS: ExpressionId[] = ["happy", "wink", "sleepy", "sparkle", "love"];
 const FURNITURE_IDS: FurnitureId[] = [
   "strawberryRug",
@@ -26,6 +41,7 @@ const FURNITURE_IDS: FurnitureId[] = [
   "pawCushion",
 ];
 const RARE_IDS: RarePetId[] = ["sakuraFold", "starUnicorn", "honeyPudding", "auroraFox"];
+const THEMES: RoomThemeId[] = ["strawberry", "cream", "mint", "starry"];
 
 export function defaultSave(): SaveData {
   return {
@@ -40,6 +56,8 @@ export function defaultSave(): SaveData {
     tutorialSeen: {},
     boards: { level: null, relax: null },
     petHouse: defaultPetHouse(),
+    pendingClear: null,
+    daily: defaultDaily(),
   };
 }
 
@@ -79,6 +97,15 @@ function sanitizePet(raw: unknown): PetProgress {
   };
 }
 
+function sanitizePos(raw: unknown, fallback: FurniturePos): FurniturePos {
+  if (!raw || typeof raw !== "object") return fallback;
+  const o = raw as Record<string, unknown>;
+  return {
+    x: Math.max(4, Math.min(96, asNumber(o.x, fallback.x))),
+    y: Math.max(4, Math.min(96, asNumber(o.y, fallback.y))),
+  };
+}
+
 function sanitizeHouse(raw: unknown): PetHouseState {
   const base = defaultPetHouse();
   if (!raw || typeof raw !== "object") return base;
@@ -94,14 +121,43 @@ function sanitizeHouse(raw: unknown): PetHouseState {
   const rarePets = Array.isArray(o.rarePets)
     ? (o.rarePets.filter((x) => RARE_IDS.includes(x as RarePetId)) as RarePetId[])
     : [];
+  const furniturePos: Partial<Record<FurnitureId, FurniturePos>> = { ...DEFAULT_FURNITURE_POS };
+  if (o.furniturePos && typeof o.furniturePos === "object") {
+    const posRaw = o.furniturePos as Record<string, unknown>;
+    for (const id of FURNITURE_IDS) {
+      furniturePos[id] = sanitizePos(posRaw[id], DEFAULT_FURNITURE_POS[id]);
+    }
+  }
+  const shards = emptyShards();
+  if (o.shards && typeof o.shards === "object") {
+    const s = o.shards as Record<string, unknown>;
+    for (const id of RARE_IDS) shards[id] = Math.max(0, Math.min(SHARD_NEED, Math.floor(asNumber(s[id], 0))));
+  }
+  const eggs = Array.isArray(o.eggs)
+    ? (o.eggs.filter((x) => RARE_IDS.includes(x as RarePetId) && !rarePets.includes(x as RarePetId)) as RarePetId[])
+    : [];
+  for (const id of RARE_IDS) {
+    if (!rarePets.includes(id) && shards[id] >= SHARD_NEED && !eggs.includes(id)) eggs.push(id);
+  }
+  const dailyOutfits = Array.isArray(o.dailyOutfits)
+    ? (o.dailyOutfits.filter((x) => ACCESSORIES.includes(x as AccessoryId) && x !== "none") as AccessoryId[])
+    : [];
+  const companionPet = Math.max(0, Math.min(5, Math.floor(asNumber(o.companionPet, 0))));
+  const roomTheme = THEMES.includes(o.roomTheme as RoomThemeId) ? (o.roomTheme as RoomThemeId) : "strawberry";
   return {
     fish: Math.max(0, Math.floor(asNumber(o.fish, base.fish))),
     coins: Math.max(0, Math.floor(asNumber(o.coins, base.coins))),
     pets,
     ownedFurniture,
     placedFurniture,
+    furniturePos,
     rarePets,
+    shards,
+    eggs,
     relaxMilestone: Math.max(0, Math.floor(asNumber(o.relaxMilestone, 0))),
+    companionPet,
+    roomTheme,
+    dailyOutfits,
   };
 }
 
@@ -130,6 +186,57 @@ function sanitizeBoard(raw: unknown): BoardSnapshot | null {
   return o;
 }
 
+function sanitizePending(raw: unknown): PendingClear | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const level = clampLevel(asNumber(o.level, 0));
+  if (level < 1) return null;
+  const overlay = o.overlay === "allclear" ? "allclear" : "win";
+  const runId = typeof o.runId === "string" && o.runId ? o.runId : "legacy-" + level;
+  return {
+    runId,
+    level,
+    score: Math.max(0, Math.floor(asNumber(o.score, 0))),
+    stars: Math.max(1, Math.min(3, Math.floor(asNumber(o.stars, 1)))),
+    paidStars: Math.max(0, Math.min(3, Math.floor(asNumber(o.paidStars, 0)))),
+    firstClear: asBool(o.firstClear, false),
+    overlay,
+    lastMoveWin: asBool(o.lastMoveWin, false),
+  };
+}
+
+function sanitizeDaily(raw: unknown): DailyState {
+  const today = localDateKey();
+  if (!raw || typeof raw !== "object") return defaultDaily(today);
+  const o = raw as Record<string, unknown>;
+  const date = typeof o.date === "string" ? o.date : today;
+  const questsRaw = Array.isArray(o.quests) ? o.quests : [];
+  const quests: DailyQuest[] = questsRaw
+    .filter((q) => q && typeof q === "object")
+    .map((q) => {
+      const item = q as Record<string, unknown>;
+      const kind = item.kind === "makeSpecial" || item.kind === "clearLevel" ? item.kind : "clearAnimals";
+      return {
+        id: typeof item.id === "string" ? item.id : date + "-" + kind,
+        kind,
+        title: typeof item.title === "string" ? item.title : "今日任务",
+        target: Math.max(1, Math.floor(asNumber(item.target, 1))),
+        progress: Math.max(0, Math.floor(asNumber(item.progress, 0))),
+        claimed: asBool(item.claimed, false),
+      };
+    });
+  const outfitId = ACCESSORIES.includes(o.outfitId as AccessoryId) ? (o.outfitId as AccessoryId) : "moonHat";
+  return ensureDaily(
+    {
+      date,
+      quests: quests.length ? quests : defaultDaily(date).quests,
+      outfitId: outfitId === "none" ? "moonHat" : outfitId,
+      outfitClaimed: asBool(o.outfitClaimed, false),
+    },
+    today,
+  );
+}
+
 export function migrateSave(raw: unknown): SaveData {
   const base = defaultSave();
   if (!raw || typeof raw !== "object") return base;
@@ -142,12 +249,25 @@ export function migrateSave(raw: unknown): SaveData {
       tutorialSeen[k] = Boolean(v);
     }
   }
+  const pendingClear = sanitizePending(o.pendingClear);
+  const levels = sanitizeLevels(o.levels);
+  let maxUnlocked = clampLevel(asNumber(o.maxUnlocked, 1));
+  if (pendingClear) {
+    const key = String(pendingClear.level);
+    const prev = levels[key] ?? { bestScore: 0, stars: 0, cleared: false };
+    levels[key] = {
+      bestScore: Math.max(prev.bestScore, pendingClear.score),
+      stars: Math.max(prev.stars, pendingClear.stars, 1),
+      cleared: true,
+    };
+    maxUnlocked = Math.max(maxUnlocked, Math.min(MAX_LEVEL, pendingClear.level + 1));
+  }
   return {
     version: SAVE_VERSION,
-    maxUnlocked: clampLevel(asNumber(o.maxUnlocked, 1)),
+    maxUnlocked,
     currentLevel: clampLevel(asNumber(o.currentLevel, 1)),
     currentMode,
-    levels: sanitizeLevels(o.levels),
+    levels,
     relaxBest: Math.max(0, Math.floor(asNumber(o.relaxBest, 0))),
     muted: asBool(o.muted, false),
     soundHintSeen: asBool(o.soundHintSeen, false),
@@ -157,6 +277,8 @@ export function migrateSave(raw: unknown): SaveData {
       relax: sanitizeBoard(boardsRaw.relax),
     },
     petHouse: sanitizeHouse(o.petHouse),
+    pendingClear,
+    daily: sanitizeDaily(o.daily),
   };
 }
 
@@ -198,4 +320,8 @@ export function recordLevelResult(level: number, score: number, stars: number): 
     d.maxUnlocked = Math.max(d.maxUnlocked, Math.min(MAX_LEVEL, level + 1));
     d.currentLevel = Math.min(MAX_LEVEL, level);
   });
+}
+
+export function makeRunId(level: number): string {
+  return "run-" + level + "-" + Date.now().toString(36) + "-" + Math.floor(Math.random() * 1e6).toString(36);
 }

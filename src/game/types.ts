@@ -4,7 +4,16 @@ export type Phase = "idle" | "busy" | "over" | "bonus";
 export type Overlay = "none" | "win" | "lose" | "allclear";
 export type GoalKind = "animal" | "ice" | "honey" | "bubble" | "chain" | "score";
 export type ObstacleKind = "ice" | "honey" | "bubble" | "chain" | "portal";
-export type AccessoryId = "none" | "bow" | "crown" | "strawberry" | "scarf" | "sunglasses";
+export type AccessoryId =
+  | "none"
+  | "bow"
+  | "crown"
+  | "strawberry"
+  | "scarf"
+  | "sunglasses"
+  | "moonHat"
+  | "sakuraClip"
+  | "rainbowBow";
 export type FurnitureId =
   | "strawberryRug"
   | "creamBed"
@@ -16,6 +25,10 @@ export type FurnitureId =
   | "pawCushion";
 export type RarePetId = "sakuraFold" | "starUnicorn" | "honeyPudding" | "auroraFox";
 export type ExpressionId = "happy" | "wink" | "sleepy" | "sparkle" | "love";
+export type GrowthStage = "baby" | "grow" | "adult";
+export type RoomThemeId = "strawberry" | "cream" | "mint" | "starry";
+export type DailyQuestKind = "clearAnimals" | "makeSpecial" | "clearLevel";
+export type PetAction = "pet" | "cute" | "sleep" | "chase";
 
 export interface Piece {
   id: number;
@@ -170,7 +183,10 @@ export type SoundName =
   | "chain"
   | "portal"
   | "feed"
-  | "unlock";
+  | "unlock"
+  | "praise"
+  | "hatch"
+  | "cheer";
 
 export interface IceCell {
   r: number;
@@ -258,14 +274,52 @@ export interface PetProgress {
   expression: ExpressionId;
 }
 
+export interface FurniturePos {
+  x: number;
+  y: number;
+}
+
+export interface DailyQuest {
+  id: string;
+  kind: DailyQuestKind;
+  title: string;
+  target: number;
+  progress: number;
+  claimed: boolean;
+}
+
+export interface DailyState {
+  date: string;
+  quests: DailyQuest[];
+  outfitId: AccessoryId;
+  outfitClaimed: boolean;
+}
+
+export interface PendingClear {
+  runId: string;
+  level: number;
+  score: number;
+  stars: number;
+  paidStars: number;
+  firstClear: boolean;
+  overlay: "win" | "allclear";
+  lastMoveWin: boolean;
+}
+
 export interface PetHouseState {
   fish: number;
   coins: number;
   pets: PetProgress[];
   ownedFurniture: FurnitureId[];
   placedFurniture: FurnitureId[];
+  furniturePos: Partial<Record<FurnitureId, FurniturePos>>;
   rarePets: RarePetId[];
+  shards: Record<RarePetId, number>;
+  eggs: RarePetId[];
   relaxMilestone: number;
+  companionPet: number;
+  roomTheme: RoomThemeId;
+  dailyOutfits: AccessoryId[];
 }
 
 export interface SaveData {
@@ -283,6 +337,8 @@ export interface SaveData {
     relax: BoardSnapshot | null;
   };
   petHouse: PetHouseState;
+  pendingClear: PendingClear | null;
+  daily: DailyState;
 }
 
 export interface CollectFly {
@@ -305,8 +361,10 @@ export const N = 8;
 export const LOGICAL = 400;
 export const CELL = LOGICAL / N;
 export const POP_MS = 340;
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const SAVE_KEY = "mengchong-match3:save:v3";
+export const SHARD_NEED = 5;
+export const FEED_XP = 18;
 export const CUTE_FONT =
   "'ui-rounded', 'Hiragino Maru Gothic ProN', 'Yuanti SC', 'YouYuan', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif";
 export const MACARON = ["#FFB3CC", "#FFD1A8", "#F3C79A", "#BDE8B0", "#FFE79A", "#D3C4FA"];
@@ -351,4 +409,23 @@ export function starsForScore(score: number, star2: number, star3: number, won: 
   if (score >= star3) return 3;
   if (score >= star2) return 2;
   return 1;
+}
+
+export function growthStage(level: number): GrowthStage {
+  if (level >= 4) return "adult";
+  if (level >= 2) return "grow";
+  return "baby";
+}
+
+export function growthLabel(stage: GrowthStage): string {
+  if (stage === "adult") return "成年";
+  if (stage === "grow") return "成长";
+  return "幼年";
+}
+
+export function localDateKey(d = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return y + "-" + m + "-" + day;
 }

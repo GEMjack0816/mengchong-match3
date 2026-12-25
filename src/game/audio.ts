@@ -511,6 +511,23 @@ export class Sfx {
       case "unlock":
         [0, 2, 4, 7].forEach((s, i) => this.musicBox(penta[s], i * 0.08, 0.07, 0.42));
         break;
+      case "praise": {
+        const idx = Math.min(penta.length - 1, Math.max(0, combo + 2));
+        this.musicBox(penta[idx], 0, 0.08, 0.36);
+        this.musicBox(penta[Math.min(penta.length - 1, idx + 2)], 0.08, 0.07, 0.4);
+        if (combo >= 8) {
+          [2637, 3136, 3520, 4186].forEach((c, i) => this.chime(c, 0.12 + i * 0.06, 0.034));
+        }
+        break;
+      }
+      case "hatch":
+        [0, 2, 4, 5, 7, 9].forEach((s, i) => this.musicBox(penta[s], i * 0.09, 0.08, 0.5));
+        [2637, 3136, 3520].forEach((c, i) => this.chime(c, 0.5 + i * 0.08, 0.03));
+        break;
+      case "cheer":
+        this.tone({ f: 880, to: 1320, dur: 0.16, type: "sine", vol: 0.07, attack: 0.01 });
+        this.musicBox(1568, 0.08, 0.05, 0.28);
+        break;
     }
   }
 

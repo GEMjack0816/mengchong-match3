@@ -71,7 +71,11 @@ export interface GameHooks {
   onCollect?: (info: { cell: number; kind: Goal["kind"]; t: number; goalIndex: number }) => void;
   onMatchXp?: (counts: number[]) => void;
   onSettled?: () => void;
+  onWinReady?: (info: { level: number; score: number; stars: number; lastMoveWin: boolean }) => void;
+  onBonusProgress?: (info: { level: number; score: number; stars: number }) => void;
+  onMatchStats?: (info: { animals: number; specials: number; combo: number }) => void;
   getWorn?: (t: number) => AccessoryId;
+  getPetLevel?: (t: number) => number;
 }
 
 export class Game {
@@ -117,6 +121,8 @@ export class Game {
   bonusLeft = 0;
   skipBonus = false;
   confettiUntil = 0;
+  winSettled = false;
+  rainbowChargeUntil = 0;
 
   constructor(hooks: GameHooks) {
     this.hooks = hooks;
@@ -162,6 +168,8 @@ export class Game {
     this.lastMoveWin = false;
     this.bonusLeft = 0;
     this.skipBonus = false;
+    this.winSettled = false;
+    this.rainbowChargeUntil = 0;
     this.applyLevelObstacles(mode === "level" ? def : null);
     this.fillFresh();
     this.lastAction = this.time;
@@ -208,8 +216,12 @@ export class Game {
       chains: this.chains.map((r) => [...r]),
       portals: this.portals.map((p) => ({ enter: { ...p.enter }, exit: { ...p.exit } })),
       nextId: this.nextId,
-      overlay: this.overlay,
-      phase: this.phase === "busy" || this.phase === "bonus" ? "idle" : this.phase,
+      overlay: this.winSettled || this.overlay === "win" || this.overlay === "allclear"
+        ? this.level >= MAX_LEVEL
+          ? "allclear"
+          : "win"
+        : this.overlay,
+      phase: this.winSettled ? "over" : this.phase === "busy" || this.phase === "bonus" ? "idle" : this.phase,
     };
   }
 
@@ -244,6 +256,8 @@ export class Game {
     this.combo = 0;
     this.bonusLeft = 0;
     this.lastMoveWin = false;
+    this.winSettled = this.overlay === "win" || this.overlay === "allclear";
+    this.rainbowChargeUntil = 0;
     for (let r = 0; r < N; r++) {
       const row: (Piece | null)[] = [];
       for (let c = 0; c < N; c++) {
@@ -324,7 +338,19 @@ export class Game {
   }
 
   currentStars(): number {
-    return starsForScore(this.score, this.star2, this.star3, this.goalsDone());
+    return starsForScore(this.score, this.star2, this.star3, this.goalsDone() || this.winSettled);
+  }
+
+  presentSettledWin(score: number, stars: number, lastMoveWin: boolean): void {
+    this.score = Math.max(this.score, score);
+    this.winSettled = true;
+    this.phase = "over";
+    this.overlay = this.level >= MAX_LEVEL ? "allclear" : "win";
+    this.lastMoveWin = lastMoveWin;
+    this.bonusLeft = 0;
+    this.moves = 0;
+    void stars;
+    this.syncHud(true);
   }
 
   syncHud(force = false): void {
@@ -950,8 +976,10 @@ export class Game {
       if (g.s5.length) {
         at = pick(g.s5);
         sp = "rainbow";
-        this.slowUntil = this.time + 210;
-        this.rings.push({ x: this.cx(at), y: this.cy(at), r: CELL * 3.4, color: "#C9A8FF", t0: this.time, style: "rainbow", delay: 0 });
+        this.slowUntil = this.time + 140;
+        this.rainbowChargeUntil = this.time + 140;
+        this.rings.push({ x: this.cx(at), y: this.cy(at), r: CELL * 3.8, color: "#C9A8FF", t0: this.time, style: "rainbow", delay: 140 });
+        this.rings.push({ x: this.cx(at), y: this.cy(at), r: CELL * 2.2, color: "#FFE79A", t0: this.time, style: "soft", delay: 0 });
       } else if (g.inter.length) {
         at = pick(g.inter);
         sp = "heart";
@@ -964,9 +992,17 @@ export class Game {
           kind: horiz ? "row" : "col",
           x: this.cx(at),
           y: this.cy(at),
-          color: "#FFD27A",
+          color: "#FFE08A",
           t0: this.time,
-          delay: 40,
+          delay: 0,
+        });
+        this.beams.push({
+          kind: horiz ? "row" : "col",
+          x: this.cx(at),
+          y: this.cy(at),
+          color: "#8FD3FF",
+          t0: this.time,
+          delay: 30,
         });
       }
       for (const i of g.cells) this.clearPiece(i, removed, kept, queue);
@@ -1003,8 +1039,9 @@ export class Game {
         tilt: 0,
       });
       sfx.play("special", this.combo);
+      this.hooks.onMatchStats?.({ animals: 0, specials: 1, combo: this.combo });
     }
-    if (longest >= 5) this.slowUntil = this.time + 210;
+    if (longest >= 5) this.slowUntil = this.time + 140;
     this.applyClear({ removed, kept }, sfx, removed.size ? [...removed][0] : 0);
   }
 
@@ -1048,7 +1085,7 @@ export class Game {
       if (!rainbow) counts[p.t]++;
       sx += this.cx(i);
       sy += this.cy(i);
-      this.burst(i, col, p.sp !== "none" ? 11 : 6, p.sp !== "none" ? 1.35 : 1, tint);
+      this.burst(i, col, p.sp !== "none" ? 14 : 9, p.sp !== "none" ? 1.45 : 1.15, tint);
       gained += p.sp === "none" ? 60 : 150;
       n++;
     }
@@ -1065,12 +1102,24 @@ export class Game {
       if (Math.max(...counts) === 0) main = -1;
       sfx.cry(main);
       const at = res.removed.has(anchor) ? anchor : [...res.removed][0] ?? 0;
-      if (this.combo >= 5) {
+      if (n >= 8 || res.removed.size >= 10) this.shake = Math.max(this.shake, 0.42);
+      if (this.combo >= 8) {
+        this.shake = Math.max(this.shake, 0.72);
+        this.banner("无敌萌神！", "炫彩星雨为你喝彩～", "#8E74E0", 1200);
+        sfx.play("praise", this.combo);
+        for (let k = 0; k < 18; k++) this.burst(at, MACARON[k % MACARON.length], 1, 1.8, "#FFE79A", 0.02);
+      } else if (this.combo >= 5) {
         this.shake = Math.max(this.shake, 0.55);
         this.banner("超厉害！", "金色连击闪闪发光～", "#E0A100", 1100);
+        sfx.play("praise", this.combo);
       } else if (this.combo >= 3) {
-        this.banner("太棒啦！", "连击 x" + this.combo, "#FF8FB1", 900);
+        this.banner("太棒啦！", "连击 x" + this.combo, "#2BB673", 900);
       }
+      this.hooks.onMatchStats?.({
+        animals: n,
+        specials: 0,
+        combo: this.combo,
+      });
       if (this.combo >= 2) {
         const word = COMBO_WORDS[Math.min(COMBO_WORDS.length - 1, this.combo - 2)];
         const cxp = clamp(sx / n, 80, LOGICAL - 80);
@@ -1104,8 +1153,14 @@ export class Game {
       }
     }
     this.syncHud();
-    this.after(POP_MS, () => {
+    const popWait = this.phase === "bonus" ? 110 : POP_MS;
+    this.after(popWait, () => {
       for (const i of res.removed) this.grid[Math.floor(i / N)][i % N] = null;
+      if (this.phase === "bonus") {
+        this.hooks.onBonusProgress?.({ level: this.level, score: this.score, stars: Math.max(1, this.currentStars()) });
+        this.after(30, () => this.stepBonus(sfx));
+        return;
+      }
       const fallMs = this.collapse(sfx);
       if (fallMs > 0) sfx.play("drop");
       this.after(fallMs + 40, () => this.resolve(sfx, []));
@@ -1220,15 +1275,19 @@ export class Game {
   beginWin(sfx: Sfx): void {
     const last = this.moves <= 0;
     this.lastMoveWin = last;
+    this.winSettled = true;
     this.phase = "busy";
+    const stars = Math.max(1, this.currentStars());
+    this.hooks.onWinReady?.({ level: this.level, score: this.score, stars, lastMoveWin: last });
+    this.hooks.onSettled?.();
     const go = (): void => {
       if (this.moves > 0) this.startBonus(sfx);
       else this.finishWin(sfx);
     };
     if (last) {
-      this.banner("极限通关！", "最后一步刚好完成目标～", "#FF8FB1", 900);
-      this.confettiUntil = this.time + 1400;
-      this.after(350, go);
+      this.banner("极限通关！", "最后一步刚好完成目标～", "#FF8FB1", 700);
+      this.confettiUntil = this.time + 1000;
+      this.after(220, go);
     } else go();
   }
 
@@ -1236,9 +1295,13 @@ export class Game {
     this.phase = "bonus";
     this.bonusLeft = this.moves;
     this.skipBonus = false;
-    this.banner("剩余步数大奖励", "点一下棋盘可快速结算", "#FFB347", 1200);
+    this.banner("剩余步数大奖励", "点跳过可立刻结算", "#E0A100", 900);
     this.syncHud(true);
     this.stepBonus(sfx);
+  }
+
+  skipBonusNow(): void {
+    if (this.phase === "bonus") this.skipBonus = true;
   }
 
   stepBonus(sfx: Sfx): void {
@@ -1246,6 +1309,7 @@ export class Game {
       if (this.skipBonus && this.bonusLeft > 0) this.addScore(this.bonusLeft * 180);
       this.moves = 0;
       this.bonusLeft = 0;
+      this.hooks.onBonusProgress?.({ level: this.level, score: this.score, stars: Math.max(1, this.currentStars()) });
       this.finishWin(sfx);
       return;
     }
@@ -1257,6 +1321,7 @@ export class Game {
     if (!candidates.length) {
       this.addScore(this.bonusLeft * 180);
       this.bonusLeft = 0;
+      this.hooks.onBonusProgress?.({ level: this.level, score: this.score, stars: Math.max(1, this.currentStars()) });
       this.finishWin(sfx);
       return;
     }
@@ -1265,7 +1330,7 @@ export class Game {
     if (!p) {
       this.bonusLeft--;
       this.moves = this.bonusLeft;
-      this.after(80, () => this.stepBonus(sfx));
+      this.after(40, () => this.stepBonus(sfx));
       return;
     }
     p.sp = this.bonusLeft % 3 === 0 ? "heart" : rand(2) === 0 ? "row" : "col";
@@ -1274,7 +1339,7 @@ export class Game {
     this.moves = this.bonusLeft;
     sfx.play("bonus");
     this.syncHud();
-    this.after(220, () => {
+    this.after(70, () => {
       const removed = new Set<number>();
       const kept = new Set<number>();
       const queue: number[] = [i];
@@ -1292,11 +1357,13 @@ export class Game {
 
   finishWin(sfx: Sfx): void {
     this.phase = "over";
+    this.winSettled = true;
     this.overlay = this.level >= MAX_LEVEL ? "allclear" : "win";
     sfx.play("win");
     sfx.play("star");
-    this.confettiUntil = this.time + 1600;
+    this.confettiUntil = this.time + 1400;
     for (let k = 0; k < 40; k++) this.burst(rand(N * N), ["#FF9FC0", "#FFE08A", "#A8E6A1", "#C9A8FF"][k % 4], 2, 1.6);
+    this.hooks.onBonusProgress?.({ level: this.level, score: this.score, stars: Math.max(1, this.currentStars()) });
     this.syncHud(true);
     this.hooks.onSettled?.();
   }
@@ -1510,23 +1577,24 @@ export class Game {
     let popQ = 0;
     if (p.popAt >= 0) {
       popping = true;
-      const q = clamp((now - p.popAt) / POP_MS, 0, 1);
+      const popDur = this.phase === "bonus" ? 120 : POP_MS;
+      const q = clamp((now - p.popAt) / popDur, 0, 1);
       popQ = q;
-      if (q < 0.24) {
-        const k = easeInOut(q / 0.24);
-        sx *= 1 + 0.26 * k;
-        sy *= 1 - 0.22 * k;
-      } else if (q < 0.52) {
-        const k = easeOutBack(clamp((q - 0.24) / 0.28, 0, 1));
-        sx *= 1.26 - 0.4 * k;
-        sy *= 0.78 + 0.58 * k;
+      if (q < 0.22) {
+        const k = easeInOut(q / 0.22);
+        sx *= 1 + 0.34 * k;
+        sy *= 1 + 0.28 * k;
+      } else if (q < 0.48) {
+        const k = easeOutBack(clamp((q - 0.22) / 0.26, 0, 1));
+        sx *= 1.34 - 0.28 * k;
+        sy *= 1.28 - 0.22 * k;
       } else if (q < 0.68) {
-        const k = (q - 0.52) / 0.16;
-        sx *= 0.86 + 0.5 * k;
-        sy *= 1.36 + 0.08 * k;
+        const k = (q - 0.48) / 0.2;
+        sx *= 1.06 + 0.42 * k;
+        sy *= 1.06 + 0.38 * k;
       } else {
         const k = (q - 0.68) / 0.32;
-        const s = 1.36 * (1 - k * k);
+        const s = 1.48 * (1 - k * k);
         sx *= Math.max(0.01, s * 1.08);
         sy *= Math.max(0.01, s * 0.92);
       }
@@ -1648,7 +1716,12 @@ export class Game {
     if (p.sp === "rainbow") drawRainbowStar(ctx, R * 1.05, now, blink);
     else {
       const worn = p.t >= 0 ? this.hooks.getWorn?.(p.t) ?? "none" : "none";
-      drawAnimal(ctx, p.t, R, blink, happy, { accessory: worn, idleKind: idle ? 1 : 0, idleQ });
+      drawAnimal(ctx, p.t, R, blink, happy, {
+        accessory: worn,
+        idleKind: idle ? 1 : 0,
+        idleQ,
+        stage: this.hooks.getPetLevel?.(p.t) ?? 1,
+      });
     }
     ctx.restore();
 
@@ -1721,7 +1794,7 @@ export class Game {
     rr(ctx, 0, 0, LOGICAL, LOGICAL, 22);
     ctx.clip();
     for (const b of this.beams) {
-      const q = clamp((now - b.t0 - b.delay) / 520, 0, 1);
+      const q = clamp((now - b.t0 - b.delay) / 380, 0, 1);
       if (now - b.t0 < b.delay) continue;
       ctx.save();
       const fade = q < 0.2 ? q / 0.2 : 1 - (q - 0.2) / 0.8;
@@ -1730,12 +1803,12 @@ export class Game {
       const drawBand = (horizontal: boolean): void => {
         const len = LOGICAL * grow;
         ctx.save();
-        ctx.globalAlpha = 0.42 * fade;
+        ctx.globalAlpha = 0.62 * fade;
         ctx.fillStyle = b.color;
-        if (horizontal) rr(ctx, b.x - len, b.y - w * 0.75, len * 2, w * 1.5, w);
-        else rr(ctx, b.x - w * 0.75, b.y - len, w * 1.5, len * 2, w);
+        if (horizontal) rr(ctx, b.x - len, b.y - w * 0.85, len * 2, w * 1.7, w);
+        else rr(ctx, b.x - w * 0.85, b.y - len, w * 1.7, len * 2, w);
         ctx.fill();
-        ctx.globalAlpha = 0.8 * fade;
+        ctx.globalAlpha = 0.95 * fade;
         ctx.fillStyle = "#FFFFFF";
         if (horizontal) rr(ctx, b.x - len, b.y - w * 0.22, len * 2, w * 0.44, w);
         else rr(ctx, b.x - w * 0.22, b.y - len, w * 0.44, len * 2, w);
