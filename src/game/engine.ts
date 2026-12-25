@@ -583,6 +583,14 @@ export class Game {
   }
 
   findHint(): [number, number] | null {
+    if (this.mode === "level" && this.moves <= 3 && !this.goalsDone()) {
+      const goal = this.findGoalHint();
+      if (goal) return goal;
+    }
+    return this.findBestHint();
+  }
+
+  findBestHint(): [number, number] | null {
     const found: [number, number][] = [];
     for (let r = 0; r < N; r++) {
       for (let c = 0; c < N; c++) {
@@ -594,6 +602,55 @@ export class Game {
     if (!found.length) return null;
     const special = found.find(([a, b]) => this.isSpecial(a) || this.isSpecial(b));
     return special ?? found[rand(found.length)];
+  }
+
+  swapHitsGoals(a: number, b: number): number {
+    this.swapCells(a, b);
+    const groups = this.findGroups();
+    let score = 0;
+    const iceNeed = this.goals.some((g) => g.kind === "ice" && g.n > 0);
+    const animalNeeds = this.goals.filter((g) => g.kind === "animal" && g.n > 0).map((g) => g.t);
+    for (const group of groups) {
+      for (const cell of group.cells) {
+        const r = Math.floor(cell / N);
+        const c = cell % N;
+        if (iceNeed && this.ice[r][c] > 0) score += 12;
+        const p = this.grid[r][c];
+        if (p && animalNeeds.includes(p.t)) score += 8;
+        if (this.honey[r][c] && this.goals.some((g) => g.kind === "honey" && g.n > 0)) score += 10;
+        if (this.bubbles[r][c] && this.goals.some((g) => g.kind === "bubble" && g.n > 0)) score += 10;
+        if (this.chains[r][c] && this.goals.some((g) => g.kind === "chain" && g.n > 0)) score += 10;
+      }
+    }
+    this.swapCells(a, b);
+    return score;
+  }
+
+  findGoalHint(): [number, number] | null {
+    let best: [number, number] | null = null;
+    let bestScore = 0;
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const i = r * N + c;
+        const candidates: [number, number][] = [];
+        if (c + 1 < N && this.validSwap(i, i + 1)) candidates.push([i, i + 1]);
+        if (r + 1 < N && this.validSwap(i, i + N)) candidates.push([i, i + N]);
+        for (const pair of candidates) {
+          const hit = this.swapHitsGoals(pair[0], pair[1]);
+          if (hit > bestScore) {
+            bestScore = hit;
+            best = pair;
+          }
+        }
+      }
+    }
+    return bestScore > 0 ? best : null;
+  }
+
+  iceCells(): { r: number; c: number; hp: number }[] {
+    const out: { r: number; c: number; hp: number }[] = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (this.ice[r][c] > 0) out.push({ r, c, hp: this.ice[r][c] });
+    return out;
   }
 
   hasMove(): boolean {
@@ -679,6 +736,10 @@ export class Game {
     if (this.phase !== "idle") return;
     this.hint = this.findHint();
     this.lastAction = this.time - 5000;
+  }
+
+  currentHint(): [number, number] | null {
+    return this.hint;
   }
 
   animateSwap(a: number, b: number, dur: number): void {
@@ -842,6 +903,8 @@ export class Game {
     if (this.ice[r][c] <= 0) return;
     this.ice[r][c] -= 1;
     sfx.play("ice");
+    this.burst(r * N + c, "#7DD3FC", 14, 1.15, "#E0F2FE", 0.04);
+    this.burst(r * N + c, "#38BDF8", 8, 0.9, "#FFFFFF", 0.02);
     if (this.ice[r][c] <= 0) this.bumpGoal("ice", -1, r * N + c);
   }
 
@@ -1484,7 +1547,9 @@ export class Game {
         this.idleAnims.push({ cell, kind: 1, t0: now, dur: 900 + rand(400) });
       }
     }
-    if (this.phase === "idle" && !this.hint && now - this.lastAction > 5000) {
+    if (this.phase === "idle" && this.mode === "level" && this.moves <= 3 && !this.goalsDone() && !this.hint) {
+      this.hint = this.findHint();
+    } else if (this.phase === "idle" && !this.hint && now - this.lastAction > 5000) {
       this.hint = this.findHint();
     }
     if (this.phase !== "idle") this.hint = null;
@@ -1637,8 +1702,11 @@ export class Game {
       drawRainbowStarburst(ctx, half, now);
       drawPulseHalo(ctx, half, size, now, seed, "#FFFFFF", "#C9A8FF");
     }
+    rr(ctx, -half + 1, -half + 4, size, size, 13);
+    ctx.fillStyle = "rgba(120,70,90,0.22)";
+    ctx.fill();
     rr(ctx, -half, -half + 2, size, size, 13);
-    ctx.fillStyle = "rgba(190,120,150,0.18)";
+    ctx.fillStyle = "rgba(190,120,150,0.16)";
     ctx.fill();
     rr(ctx, -half, -half, size, size, 13);
     if (pal) {
@@ -1678,6 +1746,13 @@ export class Game {
       ctx.strokeStyle = "#FF7EAE";
       rr(ctx, -half + 2.4, -half + 2.4, size - 4.8, size - 4.8, 11);
       ctx.stroke();
+      const flow = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(now / 280 + seed));
+      ctx.globalAlpha *= flow;
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = "#FFE08A";
+      rr(ctx, -half + 0.2, -half + 0.2, size - 0.4, size - 0.4, 13);
+      ctx.stroke();
+      ctx.globalAlpha = Math.max(0, alpha);
     } else if (p.sp === "heart") {
       const pulse = 0.5 + 0.5 * Math.sin(now / 220 + seed);
       ctx.save();
@@ -1698,6 +1773,12 @@ export class Game {
       ctx.strokeStyle = "rgba(255,111,156," + (0.75 + 0.25 * pulse).toFixed(3) + ")";
       rr(ctx, -half + 2.5, -half + 2.5, size - 5, size - 5, 11);
       ctx.stroke();
+      ctx.globalAlpha *= 0.55 + 0.45 * pulse;
+      ctx.strokeStyle = "#FFD27A";
+      ctx.lineWidth = 2.2;
+      rr(ctx, -half - 0.4, -half - 0.4, size + 0.8, size + 0.8, 13.5);
+      ctx.stroke();
+      ctx.globalAlpha = Math.max(0, alpha);
     } else if (p.sp === "rainbow") {
       ctx.lineWidth = 3.6;
       ctx.strokeStyle = "#FFFFFF";
@@ -1711,6 +1792,13 @@ export class Game {
       ctx.strokeStyle = rim;
       rr(ctx, -half + 2.5, -half + 2.5, size - 5, size - 5, 11);
       ctx.stroke();
+      const glow = 0.5 + 0.5 * Math.sin(now / 240 + seed);
+      ctx.globalAlpha *= 0.55 + 0.45 * glow;
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = "#FFFFFF";
+      rr(ctx, -half - 0.6, -half - 0.6, size + 1.2, size + 1.2, 13.5);
+      ctx.stroke();
+      ctx.globalAlpha = Math.max(0, alpha);
     }
 
     ctx.fillStyle = "rgba(255,255,255,0.55)";

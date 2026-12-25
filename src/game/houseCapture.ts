@@ -1,3 +1,6 @@
+import { paintRoomBackdrop, paintRoomWindow, periodLookOf } from "./roomLook";
+import type { DayPeriod, RoomThemeId } from "./types";
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -16,7 +19,38 @@ async function svgToImage(svg: SVGElement): Promise<HTMLImageElement | null> {
   }
 }
 
-export async function captureHousePng(scene: HTMLElement): Promise<string> {
+async function drawNodeSvgs(
+  ctx: CanvasRenderingContext2D,
+  node: HTMLElement,
+  rect: DOMRect,
+  shadow: boolean,
+): Promise<void> {
+  const svgs = Array.from(node.querySelectorAll("svg"));
+  for (const svg of svgs) {
+    const box = svg.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2) continue;
+    const img = await svgToImage(svg);
+    if (!img) continue;
+    const x = box.left - rect.left;
+    const y = box.top - rect.top;
+    if (shadow) {
+      ctx.save();
+      ctx.fillStyle = "rgba(80, 56, 40, 0.2)";
+      ctx.beginPath();
+      ctx.ellipse(x + box.width / 2, y + box.height - 3, box.width * 0.34, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.drawImage(img, x, y, box.width, box.height);
+  }
+}
+
+export interface CaptureHouseOpts {
+  theme: RoomThemeId;
+  period: DayPeriod;
+}
+
+export async function captureHousePng(scene: HTMLElement, opts: CaptureHouseOpts): Promise<string> {
   const rect = scene.getBoundingClientRect();
   const scale = 2;
   const canvas = document.createElement("canvas");
@@ -25,26 +59,22 @@ export async function captureHousePng(scene: HTMLElement): Promise<string> {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas");
   ctx.scale(scale, scale);
-  ctx.fillStyle = "#ffe8f0";
-  ctx.fillRect(0, 0, rect.width, rect.height);
-  ctx.fillStyle = "rgba(255,143,177,0.16)";
-  for (let x = 0; x < rect.width; x += 22) ctx.fillRect(x, 0, 10, rect.height * 0.62);
-  ctx.fillStyle = "#e2bc96";
-  ctx.fillRect(0, rect.height * 0.58, rect.width, rect.height * 0.42);
-  const light = ctx.createLinearGradient(0, 0, rect.width, rect.height);
-  light.addColorStop(0.36, "rgba(255,236,180,0)");
-  light.addColorStop(0.5, "rgba(255,236,180,0.28)");
-  light.addColorStop(0.64, "rgba(255,236,180,0)");
-  ctx.fillStyle = light;
-  ctx.fillRect(0, 0, rect.width, rect.height);
+  paintRoomBackdrop(ctx, rect.width, rect.height, opts.theme, opts.period);
 
-  const svgs = Array.from(scene.querySelectorAll("svg"));
-  for (const svg of svgs) {
-    const box = svg.getBoundingClientRect();
-    const img = await svgToImage(svg);
-    if (!img) continue;
-    ctx.drawImage(img, box.left - rect.left, box.top - rect.top, box.width, box.height);
+  const nodes = Array.from(
+    scene.querySelectorAll<HTMLElement>(".furn-drag, .live-pet, .room-sofa, .room-bed, .room-rug, .room-plants, .wall-frames"),
+  );
+  nodes.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+  for (const node of nodes) {
+    await drawNodeSvgs(ctx, node, rect, node.classList.contains("furn-drag") || node.classList.contains("room-sofa") || node.classList.contains("room-bed"));
   }
+
+  if (opts.period === "night" || opts.period === "dusk") {
+    const look = periodLookOf(opts.period);
+    ctx.fillStyle = look.overlay;
+    ctx.fillRect(0, 0, rect.width, rect.height);
+  }
+  paintRoomWindow(ctx, rect.width, opts.theme, opts.period);
   return canvas.toDataURL("image/png");
 }
 

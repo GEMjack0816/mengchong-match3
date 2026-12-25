@@ -40,6 +40,34 @@ function goalLabel(kind: Goal["kind"], t: number, left: number): string {
   return "还差 " + left + " 分";
 }
 
+function isLandscapePlay(width: number, height: number): boolean {
+  return width > height && height <= 520 && width >= 560;
+}
+
+function SkillRing({ charge }: { charge: number }) {
+  const pct = Math.max(0, Math.min(100, charge));
+  const r = 22;
+  const circ = 2 * Math.PI * r;
+  const dash = (pct / 100) * circ;
+  const ready = pct >= 100;
+  return (
+    <svg className="skill-ring" viewBox="0 0 56 56" data-testid="skill-ring" aria-hidden>
+      <circle cx="28" cy="28" r={r} fill="none" stroke="#E9E3FF" strokeWidth="5" />
+      <circle
+        cx="28"
+        cy="28"
+        r={r}
+        fill="none"
+        stroke={ready ? "#E77CA0" : "#38BDF8"}
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeDasharray={dash + " " + circ}
+        transform="rotate(-90 28 28)"
+      />
+    </svg>
+  );
+}
+
 export default function AnimalMatchGame() {
   const theme = useGrokTheme();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -74,6 +102,10 @@ export default function AnimalMatchGame() {
   const pendingToasts = useRef<string[]>([]);
   const toastTimer = useRef<number | null>(null);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [landscape, setLandscape] = useState(() =>
+    typeof window !== "undefined" ? isLandscapePlay(window.innerWidth, window.innerHeight) : false,
+  );
+  const [winStarsLit, setWinStarsLit] = useState(0);
   const [mapRun, setMapRun] = useState<{ from: number; to: number } | null>(null);
   const [lastReward, setLastReward] = useState<{ fish: number; coins: number; shard: RarePetId | null }>({ fish: 0, coins: 0, shard: null });
   const lastRewardRef = useRef(lastReward);
@@ -430,6 +462,12 @@ export default function AnimalMatchGame() {
         fillSkill: () => void;
         completeDaily: () => void;
         grantChestLevel: (lv: number) => void;
+        startLevel: (lv: number) => void;
+        setMoves: (n: number) => void;
+        boostScore: (n: number) => void;
+        getIceCells: () => { r: number; c: number; hp: number }[];
+        getHint: () => [number, number] | null;
+        showHint: () => void;
       };
     };
     w.__MC = {
@@ -510,6 +548,38 @@ export default function AnimalMatchGame() {
         saveRef.current.maxUnlocked = Math.max(saveRef.current.maxUnlocked, Math.min(MAX_LEVEL, lv + 1));
         persist();
       },
+      startLevel: (lv: number) => {
+        const g = gameRef.current;
+        if (!g) return;
+        g.cancelAim();
+        persist((d) => {
+          d.boards.level = null;
+          d.currentLevel = lv;
+          d.currentMode = "level";
+          d.pendingClear = null;
+          d.maxUnlocked = Math.max(d.maxUnlocked, lv);
+        });
+        modeRef.current = "level";
+        setMode("level");
+        g.reset("level", lv);
+        persist();
+      },
+      setMoves: (n: number) => {
+        const g = gameRef.current;
+        if (!g) return;
+        g.moves = Math.max(0, Math.floor(n));
+        if (g.moves <= 3) g.showHint();
+        g.syncHud(true);
+      },
+      boostScore: (n: number) => {
+        const g = gameRef.current;
+        if (!g) return;
+        g.score = Math.max(g.score, Math.floor(n));
+        g.syncHud(true);
+      },
+      getIceCells: () => gameRef.current?.iceCells() ?? [],
+      getHint: () => gameRef.current?.currentHint() ?? gameRef.current?.findHint() ?? null,
+      showHint: () => gameRef.current?.showHint(),
     };
     const gSkip = (): void => {
       gameRef.current?.skipBonusNow();
@@ -779,6 +849,34 @@ export default function AnimalMatchGame() {
   };
 
   useEffect(() => {
+    const syncLayout = (): void => setLandscape(isLandscapePlay(window.innerWidth, window.innerHeight));
+    syncLayout();
+    window.addEventListener("resize", syncLayout);
+    window.addEventListener("orientationchange", syncLayout);
+    return () => {
+      window.removeEventListener("resize", syncLayout);
+      window.removeEventListener("orientationchange", syncLayout);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (hud.overlay !== "win" && hud.overlay !== "allclear") {
+      setWinStarsLit(0);
+      return;
+    }
+    setWinStarsLit(0);
+    const timers = [1, 2, 3].map((n) =>
+      window.setTimeout(() => {
+        if (n <= hud.stars) {
+          setWinStarsLit(n);
+          sfxRef.current?.play("star");
+        }
+      }, 220 * n),
+    );
+    return () => timers.forEach((id) => window.clearTimeout(id));
+  }, [hud.overlay, hud.stars]);
+
+  useEffect(() => {
     const g = gameRef.current;
     if (!g) return;
     if (hud.mode === "relax") {
@@ -812,13 +910,16 @@ export default function AnimalMatchGame() {
   const companion = house.pets[house.companionPet] ?? house.pets[0];
   const passDone = hud.score >= hud.goalScore;
   const collectGoals = hud.goals;
+  const goalsAllDone = collectGoals.every((g) => g.left <= 0) && passDone;
+  const starsPreview = mode === "level" && !goalsAllDone;
+  const urgentGoals = mode === "level" && hud.moves <= 5 && !goalsAllDone;
   const claimableDaily =
     daily.quests.filter((q) => q.progress >= q.target && !q.claimed).length +
     (daily.quests.every((q) => q.progress >= q.target) && !daily.outfitClaimed ? 1 : 0);
 
   const wrap: CSSProperties = {
     width: "100%",
-    maxWidth: 540,
+    maxWidth: landscape ? "100%" : 540,
     margin: "0 auto",
     padding:
       "max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left))",
@@ -826,9 +927,9 @@ export default function AnimalMatchGame() {
     color: theme.text.primary,
     background: "transparent",
     fontFamily: theme.font.family,
-    display: "flex",
+    display: landscape ? "grid" : "flex",
     flexDirection: "column",
-    gap: 4,
+    gap: landscape ? 6 : 4,
     userSelect: "none",
     WebkitUserSelect: "none",
     height: "100dvh",
@@ -887,7 +988,11 @@ export default function AnimalMatchGame() {
   void saveTick;
 
   return (
-    <div style={wrap} className={"page-shell chapter-bg-" + chapter.id}>
+    <div
+      style={wrap}
+      className={"page-shell chapter-bg-" + chapter.id + (landscape ? " layout-landscape" : "")}
+      data-layout={landscape ? "landscape" : "portrait"}
+    >
       <ChapterScene chapter={chapter} />
       <div className="top-row">
         <div style={{ fontSize: 16, fontWeight: 800, color: accent, whiteSpace: "nowrap" }}>萌宠消消乐</div>
@@ -958,9 +1063,10 @@ export default function AnimalMatchGame() {
                 return (
                   <span
                     key={g.kind + g.t + i}
-                    className={"goal-slot" + (done ? " done" : "") + (goalPulse === i ? " pulse" : "")}
+                    className={"goal-slot" + (done ? " done" : "") + (goalPulse === i ? " pulse" : "") + (!done && urgentGoals ? " urgent" : "")}
                     data-goal-index={i}
                     data-testid={"goal-" + i}
+                    data-urgent={!done && urgentGoals ? "1" : "0"}
                   >
                     {g.kind === "animal" ? (
                       <AnimalAvatar t={g.t} size={22} accessory={house.pets[g.t]?.worn ?? "none"} level={house.pets[g.t]?.level ?? 1} />
@@ -973,17 +1079,17 @@ export default function AnimalMatchGame() {
               })}
             </div>
             <div className="score-layers">
-              <span className={"pass-score" + (passDone ? " done" : "")} data-testid="pass-score">
-                🎯 通关 {hud.score}/{hud.goalScore}
+              <span className={"pass-score" + (passDone ? " done" : "") + (!passDone && urgentGoals ? " urgent" : "")} data-testid="pass-score">
+                🎯 分数目标 {hud.score}/{hud.goalScore}
                 {passDone ? " ✅" : ""}
               </span>
               <span className="star-challenge" data-testid="star-challenge">
                 ⭐⭐⭐ {hud.score}/{hud.star3}
               </span>
-              <span className="star-marks">
-                <span className={starsNow >= 1 ? "lit" : ""}>★</span>
-                <span className={starsNow >= 2 ? "lit" : ""}>★</span>
-                <span className={starsNow >= 3 ? "lit" : ""}>★</span>
+              <span className={"star-marks" + (starsPreview ? " preview" : "")} data-testid="star-marks" data-preview={starsPreview ? "1" : "0"}>
+                <span className={starsNow >= 1 ? (starsPreview ? "preview" : "lit") : ""}>★</span>
+                <span className={starsNow >= 2 ? (starsPreview ? "preview" : "lit") : ""}>★</span>
+                <span className={starsNow >= 3 ? (starsPreview ? "preview" : "lit") : ""}>★</span>
               </span>
             </div>
           </div>
@@ -1055,14 +1161,17 @@ export default function AnimalMatchGame() {
                   <div className="muted">{COMPANION_LOSE[house.companionPet % COMPANION_LOSE.length]}</div>
                 </div>
               ) : (
-                <div style={{ fontSize: 36, lineHeight: "40px" }}>🎉</div>
+                <div className="win-companion" data-testid="win-companion">
+                  <AnimalAvatar t={house.companionPet} size={56} accessory={companion.worn} level={companion.level} mood="cute" />
+                </div>
               )}
               <div className="overlay-title">{hud.overlay === "win" ? "过关啦！" : hud.overlay === "lose" ? "差一点点～" : "全部通关！"}</div>
               {hud.overlay !== "lose" && (
-                <div className="overlay-stars">
+                <div className="overlay-stars" data-testid="win-stars">
                   {[1, 2, 3].map((i) => (
-                    <span key={i} className={i <= hud.stars ? "lit" : ""}>
+                    <span key={i} className={i <= winStarsLit && i <= hud.stars ? "lit pop" : ""} data-testid={"win-star-" + i}>
                       ★
+                      {i <= winStarsLit && i <= hud.stars ? <i className="star-spark" /> : null}
                     </span>
                   ))}
                 </div>
@@ -1146,17 +1255,19 @@ export default function AnimalMatchGame() {
         </div>
         <button
           type="button"
-          className={"skill-btn" + (hud.skillCharge >= SKILL_MAX ? " ready" : "")}
+          className={"skill-btn skill-orb" + (hud.skillCharge >= SKILL_MAX ? " ready" : "")}
           onClick={castSkill}
           data-testid="companion-skill"
+          aria-label="萌宠技能"
         >
-          🐾 技能
+          <SkillRing charge={hud.skillCharge} />
+          <span className="skill-orb-core">{hud.skillCharge >= SKILL_MAX ? "🐾" : Math.min(100, hud.skillCharge) + "%"}</span>
         </button>
         {(hud.combo >= 2 || hud.skillCharge >= SKILL_MAX) && <div className="petal-burst" aria-hidden />}
       </div>
 
       <div className="item-bar" data-testid="item-bar">
-        {(["hammer", "shuffle", "wand"] as ItemId[]).map((id) => (
+        {(["hammer", "shuffle", "wand", "gift"] as ItemId[]).map((id) => (
           <button
             key={id}
             type="button"
@@ -1169,26 +1280,6 @@ export default function AnimalMatchGame() {
             <i data-testid={"item-count-" + id}>{house.items[id]}</i>
           </button>
         ))}
-        <button
-          type="button"
-          className={"item-btn" + (hud.skillCharge >= SKILL_MAX ? " aiming" : "")}
-          onClick={castSkill}
-          data-testid="item-skill"
-        >
-          <span>🐾</span>
-          <b>萌宠技能</b>
-          <i>{Math.min(100, hud.skillCharge)}%</i>
-        </button>
-        <button
-          type="button"
-          className="item-btn"
-          onClick={() => useItem("gift")}
-          data-testid="item-gift"
-        >
-          <span>{ITEM_META.gift.emoji}</span>
-          <b>{ITEM_META.gift.name}</b>
-          <i data-testid="item-count-gift">{house.items.gift}</i>
-        </button>
       </div>
 
       <div className="mini-actions">

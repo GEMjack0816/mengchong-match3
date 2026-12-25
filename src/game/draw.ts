@@ -458,8 +458,11 @@ export function drawAnimal(
   const idle = applyIdle(ctx, t, R, opts.idleKind ?? 0, opts.idleQ ?? 0);
   const useBlink = blink || idle.blink;
   const useHappy = happy || idle.happy;
-  ctx.fillStyle = "rgba(120,70,90,0.16)";
-  ellipse(ctx, 0, R * 0.78, R * 0.62, R * 0.16);
+  ctx.fillStyle = "rgba(90,50,70,0.22)";
+  ellipse(ctx, 0, R * 0.86, R * 0.7, R * 0.2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.28)";
+  ellipse(ctx, -R * 0.18, -R * 0.28, R * 0.34, R * 0.16, -0.4);
   ctx.fill();
   if (t === 0) {
     // bunny: tall ears
@@ -832,29 +835,93 @@ export function drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, s
 
 export function drawIceOverlay(ctx: CanvasRenderingContext2D, half: number, hp: number): void {
   ctx.save();
-  ctx.globalAlpha = hp >= 2 ? 0.72 : 0.5;
+  ctx.globalAlpha = hp >= 2 ? 0.78 : 0.62;
   const g = ctx.createLinearGradient(-half, -half, half, half);
-  g.addColorStop(0, "rgba(210,240,255,0.95)");
-  g.addColorStop(1, "rgba(150,210,245,0.75)");
+  g.addColorStop(0, "rgba(186, 236, 255, 0.92)");
+  g.addColorStop(0.45, "rgba(125, 211, 252, 0.72)");
+  g.addColorStop(1, "rgba(2, 132, 199, 0.55)");
   ctx.fillStyle = g;
-  rr(ctx, -half, -half, half * 2, half * 2, 13);
+  rr(ctx, -half + 1, -half + 1, half * 2 - 2, half * 2 - 2, 12);
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.85)";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(-half * 0.5, -half * 0.2);
-  ctx.lineTo(-half * 0.1, half * 0.15);
-  ctx.lineTo(half * 0.35, -half * 0.35);
+
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = hp >= 2 ? "#0284C7" : "#38BDF8";
+  ctx.lineWidth = hp >= 2 ? 3.4 : 2.6;
+  rr(ctx, -half + 1.4, -half + 1.4, half * 2 - 2.8, half * 2 - 2.8, 12);
   ctx.stroke();
-  ctx.fillStyle = "rgba(255,255,255,0.9)";
-  sparklePath(ctx, half * 0.42, -half * 0.42, 5);
-  ctx.fill();
-  if (hp >= 2) {
-    ctx.globalAlpha = 0.7;
-    ctx.strokeStyle = "#8EC8EA";
-    ctx.lineWidth = 2;
-    rr(ctx, -half + 2, -half + 2, half * 2 - 4, half * 2 - 4, 11);
+  ctx.strokeStyle = "rgba(255,255,255,0.92)";
+  ctx.lineWidth = 1.4;
+  rr(ctx, -half + 3.4, -half + 3.4, half * 2 - 6.8, half * 2 - 6.8, 10);
+  ctx.stroke();
+
+  ctx.save();
+  rr(ctx, -half + 2, -half + 2, half * 2 - 4, half * 2 - 4, 11);
+  ctx.clip();
+  ctx.strokeStyle = "rgba(255,255,255,0.78)";
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(-half * 0.9, -half * 0.15);
+  ctx.lineTo(half * 0.2, -half * 0.95);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.42)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-half * 0.2, half * 0.85);
+  ctx.lineTo(half * 0.95, -half * 0.1);
+  ctx.stroke();
+  ctx.restore();
+
+  const spikes: [number, number][] = [
+    [-half + 5, -half + 5],
+    [half - 5, -half + 5],
+    [-half + 5, half - 5],
+    [half - 5, half - 5],
+  ];
+  ctx.fillStyle = "#E0F2FE";
+  ctx.strokeStyle = "#0284C7";
+  ctx.lineWidth = 1;
+  for (const [sx, sy] of spikes) {
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - 4.5);
+    ctx.lineTo(sx + 3.2, sy);
+    ctx.lineTo(sx, sy + 4.5);
+    ctx.lineTo(sx - 3.2, sy);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
+  }
+
+  ctx.strokeStyle = hp >= 2 ? "rgba(3, 105, 161, 0.85)" : "rgba(14, 116, 144, 0.9)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  if (hp >= 2) {
+    ctx.moveTo(-half * 0.45, -half * 0.1);
+    ctx.lineTo(-half * 0.1, half * 0.2);
+    ctx.lineTo(half * 0.28, -half * 0.05);
+    ctx.moveTo(half * 0.05, half * 0.15);
+    ctx.lineTo(half * 0.4, half * 0.42);
+  } else {
+    ctx.moveTo(-half * 0.55, -half * 0.35);
+    ctx.lineTo(-half * 0.12, half * 0.05);
+    ctx.lineTo(half * 0.18, -half * 0.22);
+    ctx.lineTo(half * 0.48, half * 0.28);
+    ctx.moveTo(-half * 0.2, half * 0.1);
+    ctx.lineTo(half * 0.08, half * 0.48);
+  }
+  ctx.stroke();
+
+  if (hp >= 2) {
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    sparklePath(ctx, 0, 0, 6.5);
+    ctx.fill();
+    ctx.strokeStyle = "#38BDF8";
+    ctx.lineWidth = 1.2;
+    sparklePath(ctx, 0, 0, 6.5);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    sparklePath(ctx, half * 0.38, -half * 0.4, 4.2);
+    ctx.fill();
   }
   ctx.restore();
 }
