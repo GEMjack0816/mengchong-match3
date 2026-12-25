@@ -7,6 +7,7 @@ import {
   FURNITURE,
   PET_LINES,
   RARE_PETS,
+  DEFAULT_FURNITURE_POS,
   ROOM_THEMES,
   addShard,
   applyPetXp,
@@ -17,6 +18,8 @@ import {
   xpToNext,
 } from "../game/petHouseData";
 import { captureHousePng, downloadPng } from "../game/houseCapture";
+import { groundHouseFurniture, snapFurniturePos } from "../game/furnitureLayout";
+import { roomLookOf } from "../game/roomLook";
 import type { AccessoryId, DayPeriod, ExpressionId, FurnitureId, PetAction, PetHouseState, RarePetId, RoomThemeId } from "../game/types";
 import { FEED_XP, ITEM_META, ITEM_PRICES, PALETTES, SHARD_NEED, dayPeriodOf, growthLabel, growthStage } from "../game/types";
 import type { ItemId } from "../game/types";
@@ -75,7 +78,6 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
   const progress = xpToNext(pet.level, pet.xp);
   const line = PET_LINES[selected][Math.min(PET_LINES[selected].length - 1, pet.level - 1)];
   const stage = growthStage(pet.level);
-  const theme = ROOM_THEMES.find((t) => t.id === house.roomTheme) ?? ROOM_THEMES[0];
   const forecast = feedForecast(pet);
 
   useEffect(() => {
@@ -154,22 +156,38 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
     onChange({ ...house, pets });
   };
 
+  const occupyOthers = (id: FurnitureId, placed: FurnitureId[], posMap: PetHouseState["furniturePos"]) => {
+    const occupied: PetHouseState["furniturePos"] = {};
+    for (const other of placed) {
+      if (other === id) continue;
+      occupied[other] = furniturePosOf({ ...house, furniturePos: posMap }, other);
+    }
+    return occupied;
+  };
+
   const buyFurniture = (id: FurnitureId, price: number): void => {
     if (house.ownedFurniture.includes(id) || house.coins < price) return;
+    const placedFurniture = [...house.placedFurniture, id];
+    const preferred = furniturePosOf(house, id);
+    const snapped = snapFurniturePos(id, preferred, occupyOthers(id, placedFurniture, house.furniturePos));
     onChange({
       ...house,
       coins: house.coins - price,
       ownedFurniture: [...house.ownedFurniture, id],
-      placedFurniture: [...house.placedFurniture, id],
+      placedFurniture,
+      furniturePos: { ...house.furniturePos, [id]: snapped },
     });
   };
 
   const togglePlace = (id: FurnitureId): void => {
     if (!house.ownedFurniture.includes(id)) return;
-    const placedFurniture = house.placedFurniture.includes(id)
-      ? house.placedFurniture.filter((x) => x !== id)
-      : [...house.placedFurniture, id];
-    onChange({ ...house, placedFurniture });
+    const placing = !house.placedFurniture.includes(id);
+    const placedFurniture = placing ? [...house.placedFurniture, id] : house.placedFurniture.filter((x) => x !== id);
+    const furniturePos = { ...house.furniturePos };
+    if (placing) {
+      furniturePos[id] = snapFurniturePos(id, furniturePosOf(house, id), occupyOthers(id, placedFurniture, furniturePos));
+    }
+    onChange({ ...house, placedFurniture, furniturePos });
   };
 
   const buyItem = (id: ItemId): void => {
@@ -265,7 +283,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
   };
 
   const resetLayout = (): void => {
-    onChange({ ...house, furniturePos: {} });
+    onChange({ ...house, furniturePos: groundHouseFurniture(house.placedFurniture, { ...DEFAULT_FURNITURE_POS }, DEFAULT_FURNITURE_POS) });
     setPickedFurn(null);
   };
 
@@ -353,6 +371,12 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
     setDragging(null);
     dragStart.current = null;
     if (!start) return;
+    const current = houseRef.current;
+    const snapped = snapFurniturePos(id, furniturePosOf(current, id), occupyOthers(id, current.placedFurniture, current.furniturePos));
+    onChange({
+      ...current,
+      furniturePos: { ...current.furniturePos, [id]: snapped },
+    });
     if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 7) {
       setPickedFurn(id);
       interact("furn");
@@ -363,9 +387,10 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
     const scene = sceneRef.current;
     if (!scene) return;
     try {
-      const url = await captureHousePng(scene);
+      const url = await captureHousePng(scene, { theme: house.roomTheme, period });
       setShot(url);
       downloadPng(url, "mengchong-house.png");
+      (window as unknown as { __MC_LAST_SHOT?: string }).__MC_LAST_SHOT = url;
       setBubble("合影保存好啦，可以分享给朋友～");
     } catch {
       setBubble("合影还没准备好，再试一次吧");
@@ -424,7 +449,8 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
           className={"house-scene room25 theme-" + house.roomTheme + " period-" + period + (mood === "chase" ? " chasing" : "")}
           data-testid="pet-house-scene"
           data-period={period}
-          style={{ background: theme.wall }}
+          data-theme={house.roomTheme}
+          style={{ background: roomLookOf(house.roomTheme).wallCss }}
         >
           <div className="wallpaper" />
           <div className="room-wall" />
@@ -433,7 +459,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
           <div className="wall-frames">
             <FrameArt />
           </div>
-          <div className="room-plants">
+          <div className="room-plants" data-testid="corner-plant">
             <CornerPlantArt />
           </div>
           <div className="room-curtains">
@@ -474,7 +500,8 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
                 key={id}
                 type="button"
                 className={"furn-drag" + (dragging === id ? " lifted" : "")}
-                style={{ left: pos.x + "%", top: pos.y + "%", transform: "rotate(" + rot + "deg) scaleX(" + flip + ")" }}
+                style={{ left: pos.x + "%", top: pos.y + "%", transform: "rotate(" + rot + "deg) scaleX(" + flip + ") perspective(420px) rotateX(8deg)" }}
+                data-floor="1"
                 onPointerDown={(e) => onFurnDown(id, e)}
                 onPointerMove={(e) => onFurnMove(id, e)}
                 onPointerUp={(e) => onFurnUp(id, e)}

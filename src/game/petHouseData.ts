@@ -14,6 +14,7 @@ import type {
   RoomThemeId,
 } from "./types";
 import { DEFAULT_ITEMS, FEED_XP, SHARD_NEED, SKILL_MAX, growthLabel, growthStage, localDateKey } from "./types";
+import { ROOM_LOOKS } from "./roomLook";
 
 export const XP_PER_LEVEL = [0, 40, 110, 220, 380, 600];
 
@@ -120,14 +121,14 @@ export function defaultPetProgress(): PetProgress {
 }
 
 export const DEFAULT_FURNITURE_POS: Record<FurnitureId, FurniturePos> = {
-  starCurtain: { x: 8, y: 6 },
-  cloudLamp: { x: 82, y: 8 },
+  starCurtain: { x: 28, y: 68 },
+  cloudLamp: { x: 82, y: 70 },
   strawberryRug: { x: 50, y: 82 },
-  creamBed: { x: 14, y: 78 },
+  creamBed: { x: 36, y: 78 },
   dessertTable: { x: 84, y: 76 },
-  matchaPlant: { x: 48, y: 74 },
-  honeyShelf: { x: 78, y: 28 },
-  pawCushion: { x: 16, y: 32 },
+  matchaPlant: { x: 62, y: 74 },
+  honeyShelf: { x: 74, y: 66 },
+  pawCushion: { x: 42, y: 72 },
 };
 
 export const ROOM_THEMES: {
@@ -138,10 +139,10 @@ export const ROOM_THEMES: {
   floor: string;
   accent: string;
 }[] = [
-  { id: "strawberry", name: "草莓暖屋", icon: "🍓", wall: "linear-gradient(180deg, #FFE8F0 0%, #FFF6EA 58%, #F6E4D4 100%)", floor: "#F3D7C4", accent: "#E85C86" },
-  { id: "cream", name: "奶油云朵房", icon: "☁️", wall: "linear-gradient(180deg, #FFFDF9 0%, #F7F1E6 55%, #EFE4D2 100%)", floor: "#E8D7BE", accent: "#C9A06A" },
-  { id: "mint", name: "薄荷森系房", icon: "🌿", wall: "linear-gradient(180deg, #E6F9F0 0%, #F4FBF6 55%, #DCEBDD 100%)", floor: "#C9DFC8", accent: "#2BB673" },
-  { id: "starry", name: "星空梦幻房", icon: "🌙", wall: "linear-gradient(180deg, #E9E3FF 0%, #EEF0FF 50%, #D9D4F5 100%)", floor: "#C9C2EA", accent: "#6E55B8" },
+  { id: "strawberry", name: "草莓暖屋", icon: "🍓", wall: ROOM_LOOKS.strawberry.wallCss, floor: ROOM_LOOKS.strawberry.floorBot, accent: ROOM_LOOKS.strawberry.accent },
+  { id: "cream", name: "奶油云朵房", icon: "☁️", wall: ROOM_LOOKS.cream.wallCss, floor: ROOM_LOOKS.cream.floorBot, accent: ROOM_LOOKS.cream.accent },
+  { id: "mint", name: "薄荷森系房", icon: "🌿", wall: ROOM_LOOKS.mint.wallCss, floor: ROOM_LOOKS.mint.floorBot, accent: ROOM_LOOKS.mint.accent },
+  { id: "starry", name: "星空梦幻房", icon: "🌙", wall: ROOM_LOOKS.starry.wallCss, floor: ROOM_LOOKS.starry.floorBot, accent: ROOM_LOOKS.starry.accent },
 ];
 
 export const ACTION_LINES: Record<string, string[]> = {

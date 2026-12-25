@@ -487,8 +487,10 @@ export class Sfx {
         this.tone({ f: 1400, to: 1900, dur: 0.12, type: "sine", vol: 0.05, attack: 0.01 });
         break;
       case "ice":
-        this.tone({ f: 1800, to: 900, dur: 0.16, type: "triangle", vol: 0.06, attack: 0.008, lp: 4000 });
-        this.chime(3136, 0.04, 0.02);
+        this.tone({ f: 2400, to: 1400, dur: 0.12, type: "triangle", vol: 0.07, attack: 0.004, lp: 6000 });
+        this.chime(3520, 0.02, 0.03);
+        this.chime(4186, 0.06, 0.022);
+        this.noise(0, 0.42, 0.02, 2400, 7000, "highpass", 0.8);
         break;
       case "honey":
         this.tone({ f: 280, to: 180, dur: 0.22, type: "sine", vol: 0.08, attack: 0.03, lp: 900 });

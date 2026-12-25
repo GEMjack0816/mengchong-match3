@@ -8,6 +8,7 @@ import {
   sanitizeItems,
   DEFAULT_FURNITURE_POS,
 } from "./petHouseData";
+import { groundHouseFurniture } from "./furnitureLayout";
 import type {
   AccessoryId,
   BoardSnapshot,
@@ -149,6 +150,7 @@ function sanitizeHouse(raw: unknown): PetHouseState {
       furniturePos[id] = sanitizePos(posRaw[id], DEFAULT_FURNITURE_POS[id]);
     }
   }
+  const groundedPos = groundHouseFurniture(placedFurniture, furniturePos, DEFAULT_FURNITURE_POS);
   const shards = emptyShards();
   if (o.shards && typeof o.shards === "object") {
     const s = o.shards as Record<string, unknown>;
@@ -177,7 +179,7 @@ function sanitizeHouse(raw: unknown): PetHouseState {
     pets,
     ownedFurniture,
     placedFurniture,
-    furniturePos,
+    furniturePos: groundedPos,
     rarePets,
     shards,
     eggs,

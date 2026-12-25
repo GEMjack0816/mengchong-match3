@@ -299,6 +299,24 @@ canvas {
   color: #f0b429;
 }
 
+.star-marks .preview,
+.star-marks.preview .preview {
+  color: #f0b429;
+  opacity: 0.45;
+  text-shadow: 0 0 0 transparent;
+  -webkit-text-stroke: 1px rgba(212, 160, 40, 0.7);
+}
+
+.goal-slot.urgent,
+.pass-score.urgent {
+  border: 1.5px solid #f0b429;
+  border-radius: 999px;
+  padding: 0 6px;
+  background: rgba(255, 232, 176, 0.72);
+  animation: goal-urgent 1s ease-in-out infinite;
+  box-shadow: 0 0 0 2px rgba(226, 59, 90, 0.18);
+}
+
 .board-slot {
   flex: 1 1 auto;
   min-height: 0;
@@ -398,6 +416,42 @@ canvas {
   background: #e77ca0;
   color: #fff;
   box-shadow: 0 0 0 3px rgba(231, 124, 160, 0.28);
+}
+
+.skill-orb {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border-radius: 50%;
+  background: #fffdf9;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+
+.skill-ring {
+  position: absolute;
+  inset: 0;
+  width: 56px;
+  height: 56px;
+}
+
+.skill-orb-core {
+  position: relative;
+  z-index: 1;
+  font-size: 11px;
+  font-weight: 800;
+  color: #6e55b8;
+}
+
+.skill-orb.ready {
+  animation: skill-ready 0.9s ease-in-out infinite;
+}
+
+.skill-orb.ready .skill-orb-core {
+  color: #fff;
+  font-size: 18px;
 }
 
 .petal-burst {
@@ -708,8 +762,20 @@ canvas {
 
 .furn-drag.lifted {
   box-shadow: 0 8px 16px rgba(63, 58, 74, 0.2);
-  transform: scale(1.08);
   cursor: grabbing;
+}
+
+.furn-drag::after {
+  content: "";
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: 2px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(80, 56, 40, 0.28), rgba(80, 56, 40, 0));
+  pointer-events: none;
+  z-index: -1;
 }
 
 .chase-toy {
@@ -1358,8 +1424,21 @@ canvas {
 
 .period-night .house-scene,
 .house-scene.period-night {
-  filter: brightness(0.86);
-  box-shadow: inset 0 0 40px rgba(255, 210, 120, 0.18);
+  box-shadow: inset 0 0 48px rgba(255, 210, 120, 0.22);
+}
+
+.period-night .house-scene::after,
+.house-scene.period-night::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(16, 20, 48, 0.16);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.period-night .room-window {
+  background: #141a3a;
 }
 
 .live-pet {
@@ -1644,7 +1723,7 @@ canvas {
 }
 
 .theme-mint .wallpaper {
-  background-image: radial-gradient(circle at 30% 40%, rgba(90, 170, 110, 0.16) 0 3px, transparent 4px);
+  background-image: radial-gradient(circle at 30% 40%, rgba(70, 160, 110, 0.22) 0 3px, transparent 4px);
   background-size: 18px 18px;
 }
 
@@ -1652,6 +1731,51 @@ canvas {
   background-image: radial-gradient(circle at 20% 20%, #fff6c8 0 1.4px, transparent 2px),
     radial-gradient(circle at 70% 40%, #ffffff 0 1.2px, transparent 2px);
   background-size: 28px 28px;
+}
+
+.theme-strawberry .room-floor {
+  background:
+    repeating-linear-gradient(90deg, rgba(180, 130, 90, 0.18) 0 18px, transparent 18px 36px),
+    repeating-linear-gradient(180deg, rgba(255, 236, 210, 0.16) 0 10px, transparent 10px 20px),
+    linear-gradient(180deg, #f0d3b4, #e2bc96);
+}
+
+.theme-cream .room-floor {
+  background:
+    repeating-linear-gradient(90deg, rgba(168, 128, 84, 0.18) 0 18px, transparent 18px 36px),
+    repeating-linear-gradient(180deg, rgba(255, 246, 228, 0.18) 0 10px, transparent 10px 20px),
+    linear-gradient(180deg, #ebd9be, #dcc4a4);
+}
+
+.theme-mint .room-floor {
+  background:
+    repeating-linear-gradient(90deg, rgba(120, 86, 48, 0.26) 0 18px, transparent 18px 36px),
+    repeating-linear-gradient(180deg, rgba(236, 214, 176, 0.2) 0 10px, transparent 10px 20px),
+    linear-gradient(180deg, #d5c09a, #c4a67a);
+}
+
+.theme-starry .room-floor {
+  background:
+    repeating-linear-gradient(90deg, rgba(48, 36, 88, 0.28) 0 18px, transparent 18px 36px),
+    repeating-linear-gradient(180deg, rgba(186, 174, 230, 0.16) 0 10px, transparent 10px 20px),
+    linear-gradient(180deg, #8b7bb8, #6e5e9a);
+}
+
+.theme-starry .house-scene,
+.theme-starry.house-scene {
+  color: #eef0ff;
+}
+
+.theme-mint .room-curtains path {
+  fill: #b7e8cf;
+}
+
+.theme-starry .room-curtains path {
+  fill: #8e84c8;
+}
+
+.theme-cream .room-curtains path {
+  fill: #ffe8c9;
 }
 
 .room-curtains {
@@ -1859,13 +1983,291 @@ canvas {
   }
 }
 
+.scene-atmos {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.atmos-cloud,
+.atmos-petal,
+.atmos-spark,
+.atmos-fly {
+  position: absolute;
+  display: block;
+}
+
+.atmos-cloud {
+  width: 54px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  animation: atmos-drift 14s linear infinite;
+}
+
+.atmos-cloud.c2 {
+  width: 38px;
+  top: 28px;
+  animation-duration: 18s;
+  animation-delay: -6s;
+}
+
+.atmos-petal {
+  width: 8px;
+  height: 12px;
+  border-radius: 80% 0 80% 0;
+  background: #ffb3cc;
+  animation: atmos-fall 9s linear infinite;
+}
+
+.atmos-petal.p2 {
+  left: 42%;
+  background: #ffe08a;
+  animation-delay: -3s;
+}
+
+.atmos-petal.p3 {
+  left: 74%;
+  background: #c9a8ff;
+  animation-delay: -6s;
+}
+
+.atmos-spark {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff6c8;
+  box-shadow: 0 0 8px #ffe08a;
+  animation: firefly 1.8s ease-in-out infinite;
+}
+
+.atmos-spark.s2 {
+  left: 62%;
+  top: 36px;
+  animation-delay: -0.7s;
+}
+
+.atmos-fly {
+  width: 10px;
+  height: 8px;
+  border-radius: 50% 50% 40% 40%;
+  background: #8fd3ff;
+  animation: atmos-fly 7s ease-in-out infinite;
+}
+
+.win-companion {
+  display: flex;
+  justify-content: center;
+  animation: companion-jump 0.7s ease-in-out infinite;
+}
+
+.overlay-stars span {
+  position: relative;
+  display: inline-block;
+  margin: 0 3px;
+}
+
+.overlay-stars .pop {
+  animation: star-pop 0.45s cubic-bezier(0.2, 1.4, 0.3, 1);
+}
+
+.star-spark {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 224, 138, 0.9), transparent 70%);
+  pointer-events: none;
+}
+
+.layout-landscape {
+  grid-template-columns: calc(100dvh - 24px) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(72px, auto) minmax(52px, 1fr) auto auto auto;
+  column-gap: 10px;
+  row-gap: 4px;
+  padding: 8px 10px !important;
+  align-content: stretch;
+}
+
+.layout-landscape .chapter-scene {
+  height: 64px;
+  opacity: 0.38;
+}
+
+.layout-landscape .board-slot {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  width: calc(100dvh - 24px);
+  height: calc(100dvh - 24px);
+  max-width: calc(100dvh - 24px);
+  max-height: calc(100dvh - 24px);
+  align-self: center;
+  justify-self: center;
+}
+
+.layout-landscape .board-wrap,
+.layout-landscape .board-frame,
+.layout-landscape .board-frame canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.layout-landscape .top-row {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.layout-landscape .mode-row {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 30px;
+}
+
+.layout-landscape .hud-stack {
+  grid-column: 2;
+  grid-row: 3;
+  height: auto;
+  min-height: 72px;
+}
+
+.layout-landscape .companion-stage {
+  grid-column: 2;
+  grid-row: 4;
+  min-height: 52px;
+  align-self: stretch;
+}
+
+.layout-landscape .item-bar {
+  grid-column: 2;
+  grid-row: 5;
+}
+
+.layout-landscape .mini-actions {
+  grid-column: 2;
+  grid-row: 6;
+}
+
+.layout-landscape .game-nav {
+  grid-column: 2;
+  grid-row: 7;
+}
+
+.layout-landscape .item-btn,
+.layout-landscape .nav-btn {
+  min-height: 40px;
+  padding: 4px 2px;
+}
+
+.layout-landscape .hud-row {
+  height: 38px;
+}
+
+.layout-landscape .goal-layers {
+  height: auto;
+  min-height: 40px;
+}
+
+@keyframes goal-urgent {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.04);
+    filter: brightness(1.08);
+  }
+}
+
+@keyframes skill-ready {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 3px rgba(231, 124, 160, 0.28);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 6px rgba(255, 224, 138, 0.45);
+  }
+}
+
+@keyframes star-pop {
+  0% {
+    transform: scale(0.2) rotate(-20deg);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+}
+
+@keyframes atmos-drift {
+  from {
+    transform: translateX(-20px);
+  }
+  to {
+    transform: translateX(120px);
+  }
+}
+
+@keyframes atmos-fall {
+  from {
+    transform: translateY(-10px) rotate(0);
+    opacity: 0.2;
+  }
+  to {
+    transform: translateY(90px) rotate(50deg);
+    opacity: 0.85;
+  }
+}
+
+@keyframes atmos-fly {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(18px, -10px);
+  }
+}
+
+.atmos-cloud.c1 {
+  top: 10px;
+  left: 8%;
+}
+
+.atmos-petal.p1 {
+  left: 18%;
+  top: 0;
+}
+
+.atmos-spark.s1 {
+  left: 28%;
+  top: 22px;
+}
+
+.atmos-fly.f1 {
+  left: 80%;
+  top: 18px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fly-goal,
   .goal-slot.pulse,
+  .goal-slot.urgent,
+  .pass-score.urgent,
   .companion-dock.cheer,
   .companion-stage.cheer,
   .hatch-egg,
-  .skill-btn.ready {
+  .skill-btn.ready,
+  .skill-orb.ready,
+  .win-companion,
+  .overlay-stars .pop,
+  .atmos-cloud,
+  .atmos-petal,
+  .atmos-spark,
+  .atmos-fly {
     animation: none;
   }
 }
