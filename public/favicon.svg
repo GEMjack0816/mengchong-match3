@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="粉色小猫爪">
+  <rect width="64" height="64" rx="16" fill="#FFE4EF"/>
+  <ellipse cx="32" cy="40" rx="14" ry="12" fill="#FF8FB1"/>
+  <ellipse cx="18" cy="26" rx="6.2" ry="7.4" fill="#FF8FB1"/>
+  <ellipse cx="32" cy="20" rx="6.4" ry="7.6" fill="#FF8FB1"/>
+  <ellipse cx="46" cy="26" rx="6.2" ry="7.4" fill="#FF8FB1"/>
+  <ellipse cx="32" cy="41" rx="7.2" ry="6.2" fill="#FFD1E0"/>
+  <circle cx="26.5" cy="38.5" r="1.5" fill="#E85C86"/>
+  <circle cx="37.5" cy="38.5" r="1.5" fill="#E85C86"/>
+</svg>
