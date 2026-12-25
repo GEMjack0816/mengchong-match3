@@ -79,6 +79,7 @@ export interface GameHooks {
   onBonusProgress?: (info: { level: number; score: number; stars: number }) => void;
   onMatchStats?: (info: { animals: number; specials: number; combo: number }) => void;
   onSkillCharge?: (charge: number) => void;
+  onItemUsed?: (id: "hammer" | "wand") => void;
   getWorn?: (t: number) => AccessoryId;
   getPetLevel?: (t: number) => number;
   getCompanion?: () => { pet: number; level: number; rare: RarePetId | null };
@@ -131,6 +132,7 @@ export class Game {
   rainbowChargeUntil = 0;
   skillCharge = 0;
   aimMode: AimMode = "none";
+  celebrateUntil = 0;
 
   constructor(hooks: GameHooks) {
     this.hooks = hooks;
@@ -180,6 +182,7 @@ export class Game {
     this.rainbowChargeUntil = 0;
     this.skillCharge = 0;
     this.aimMode = "none";
+    this.celebrateUntil = 0;
     this.applyLevelObstacles(mode === "level" ? def : null);
     this.fillFresh();
     this.lastAction = this.time;
@@ -271,6 +274,7 @@ export class Game {
     this.rainbowChargeUntil = 0;
     this.skillCharge = Math.max(0, Math.min(SKILL_MAX, snap.skillCharge ?? 0));
     this.aimMode = "none";
+    this.celebrateUntil = 0;
     if (this.winSettled) this.completeCollectGoals();
     for (let r = 0; r < N; r++) {
       const row: (Piece | null)[] = [];
@@ -405,6 +409,8 @@ export class Game {
       this.lastMoveWin ? 1 : 0,
       this.skillCharge,
       this.aimMode,
+      this.phase,
+      this.celebrateUntil > this.time ? 1 : 0,
     ].join("|");
     if (!force && key === this.hudKey) return;
     this.hudKey = key;
@@ -425,6 +431,8 @@ export class Game {
       lastMoveWin: this.lastMoveWin,
       skillCharge: this.skillCharge,
       aimMode: this.aimMode,
+      phase: this.phase,
+      celebrate: this.celebrateUntil > this.time,
     });
   }
 
@@ -1142,56 +1150,13 @@ export class Game {
       if (Math.max(...counts) === 0) main = -1;
       sfx.cry(main);
       const at = res.removed.has(anchor) ? anchor : [...res.removed][0] ?? 0;
-      if (n >= 8 || res.removed.size >= 10) this.shake = Math.max(this.shake, 0.42);
-      if (this.combo >= 8) {
-        this.shake = Math.max(this.shake, 0.72);
-        this.banner("无敌萌神！", "炫彩星雨为你喝彩～", "#8E74E0", 1200);
-        sfx.play("praise", this.combo);
-        for (let k = 0; k < 18; k++) this.burst(at, MACARON[k % MACARON.length], 1, 1.8, "#FFE79A", 0.02);
-      } else if (this.combo >= 5) {
-        this.shake = Math.max(this.shake, 0.55);
-        this.banner("超厉害！", "金色连击闪闪发光～", "#E0A100", 1100);
-        sfx.play("praise", this.combo);
-      } else if (this.combo >= 3) {
-        this.banner("太棒啦！", "连击 x" + this.combo, "#2BB673", 900);
-      }
+      this.playComboFeedback(at, gained, n, sx, sy, sfx);
       this.hooks.onMatchStats?.({
         animals: n,
         specials: 0,
         combo: this.combo,
       });
       this.addSkillCharge(n);
-      if (this.combo >= 2) {
-        const word = COMBO_WORDS[Math.min(COMBO_WORDS.length - 1, this.combo - 2)];
-        const cxp = clamp(sx / n, 80, LOGICAL - 80);
-        const above = sy / n - CELL * 1.15;
-        const cyp = above > 34 ? above : Math.min(LOGICAL - 34, sy / n + CELL * 1.25);
-        this.floats.push({
-          x: cxp,
-          y: cyp,
-          text: word + " 连击 x" + this.combo,
-          color: "#FF6F9C",
-          t0: this.time + 120,
-          life: 1150,
-          size: Math.min(30, 23 + this.combo),
-          style: "combo",
-          tilt: (Math.random() - 0.5) * 0.1,
-        });
-        const dir = cyp < sy / n ? 1 : -1;
-        this.floats.push({
-          x: cxp,
-          y: clamp(cyp + dir * 27, 16, LOGICAL - 16),
-          text: "+" + gained,
-          color: "#FFFFFF",
-          t0: this.time + 60,
-          life: 950,
-          size: 17,
-          style: "score",
-          tilt: 0,
-        });
-      } else {
-        this.float(at, "+" + gained, "#FFFFFF", 20);
-      }
     }
     this.syncHud();
     const popWait = this.phase === "bonus" ? 110 : POP_MS;
@@ -2008,12 +1973,74 @@ export class Game {
     this.syncHud(true);
   }
 
+  cancelAim(): void {
+    if (this.aimMode === "none") return;
+    this.aimMode = "none";
+    this.syncHud(true);
+  }
+
   applyAim(cell: number, sfx: Sfx): void {
     const mode = this.aimMode;
-    this.aimMode = "none";
-    if (mode === "hammer") this.hammerAt(cell, sfx);
-    else if (mode === "wand") this.wandAt(cell, sfx);
-    else this.syncHud(true);
+    if (mode === "hammer") {
+      const ok = this.hammerAt(cell, sfx);
+      if (ok) {
+        this.aimMode = "none";
+        this.hooks.onItemUsed?.("hammer");
+      }
+      this.syncHud(true);
+      return;
+    }
+    if (mode === "wand") {
+      const ok = this.wandAt(cell, sfx);
+      if (ok) {
+        this.aimMode = "none";
+        this.hooks.onItemUsed?.("wand");
+      }
+      this.syncHud(true);
+      return;
+    }
+    this.syncHud(true);
+  }
+
+  playComboFeedback(at: number, gained: number, n: number, sx: number, sy: number, sfx: Sfx): void {
+    const cxp = n > 0 ? clamp(sx / n, 46, LOGICAL - 46) : this.cx(at);
+    const cyp = n > 0 ? clamp(sy / n, 28, LOGICAL - 28) : this.cy(at);
+    this.floats.push({
+      x: cxp,
+      y: cyp,
+      text: "+" + gained,
+      color: "#FFFFFF",
+      t0: this.time + 40,
+      life: 900,
+      size: 18,
+      style: "score",
+      tilt: 0,
+    });
+    if (this.combo >= 4 && this.combo <= 6) {
+      sfx.play("pop", this.combo);
+      for (let k = 0; k < 8 + this.combo; k++) {
+        this.burst(at, MACARON[k % MACARON.length], 1, 1.25, "#FFE6F2", 0.01);
+      }
+    }
+    if (this.combo >= 7) {
+      this.shake = Math.max(this.shake, 0.62);
+      this.celebrateUntil = this.time + 1400;
+      this.confettiUntil = Math.max(this.confettiUntil, this.time + 1400);
+      const word = COMBO_WORDS[Math.min(COMBO_WORDS.length - 1, this.combo - 2)];
+      this.banner(word, this.combo + " 连击！", "#8E74E0", 1100);
+      sfx.play("praise", this.combo);
+      for (let k = 0; k < 22; k++) this.burst(at, MACARON[k % MACARON.length], 1, 1.9, "#FFE79A", 0.02);
+    }
+  }
+
+  fxSnapshot(): { banners: string[]; floats: string[]; shake: number; combo: number; celebrate: boolean } {
+    return {
+      banners: this.banners.map((b) => b.text),
+      floats: this.floats.map((f) => f.text),
+      shake: this.shake,
+      combo: this.combo,
+      celebrate: this.celebrateUntil > this.time,
+    };
   }
 
   hammerAt(cell: number, sfx: Sfx): boolean {

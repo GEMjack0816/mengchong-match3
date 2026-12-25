@@ -22,6 +22,9 @@ body,
   margin: 0;
   min-height: 100%;
   min-height: 100dvh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
 }
 
 html,
@@ -40,12 +43,16 @@ body {
 
 body {
   min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 #root {
   display: flex;
   justify-content: center;
-  align-items: flex-start;
+  align-items: stretch;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 button {
@@ -62,6 +69,9 @@ canvas {
 
 .page-shell {
   position: relative;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
   background:
     radial-gradient(circle at 12% 18%, rgba(233, 227, 255, 0.35), transparent 28%),
     radial-gradient(circle at 88% 12%, rgba(230, 249, 240, 0.4), transparent 26%),
@@ -132,13 +142,18 @@ canvas {
   font-weight: 700;
   color: #5a5470;
   box-shadow: 0 8px 20px rgba(90, 80, 120, 0.16);
-  pointer-events: auto;
+  pointer-events: none;
   max-width: min(92vw, 420px);
+}
+
+.sound-hint-bar {
+  pointer-events: auto;
 }
 
 .daily-toast {
   top: max(48px, calc(env(safe-area-inset-top) + 42px));
   background: #fff6d8;
+  pointer-events: none;
 }
 
 .sound-hint-bar button {
@@ -184,7 +199,8 @@ canvas {
 }
 
 .hud-stack {
-  height: 108px;
+  height: 96px;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -193,7 +209,7 @@ canvas {
 .hud-row {
   display: flex;
   gap: 6px;
-  height: 52px;
+  height: 46px;
 }
 
 .goal-layers {
@@ -283,9 +299,30 @@ canvas {
   color: #f0b429;
 }
 
+.board-slot {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
 .board-wrap {
   position: relative;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+}
+
+.board-frame {
   width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.board-frame canvas {
+  width: 100%;
+  height: 100%;
 }
 
 .companion-stage,
@@ -295,8 +332,9 @@ canvas {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 68px;
-  padding: 6px 8px;
+  min-height: 58px;
+  flex: 0 0 auto;
+  padding: 4px 8px;
   border-radius: 18px;
   background: rgba(255, 253, 249, 0.94);
   border: 1px solid var(--line);
@@ -414,17 +452,21 @@ canvas {
 
 .combo-badge,
 .bonus-badge {
-  position: absolute;
-  top: 8px;
-  right: 10px;
+  display: inline-block;
   background: rgba(255, 253, 249, 0.94);
   color: #d94f82;
   border-radius: 999px;
   padding: 2px 10px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   pointer-events: none;
   border: 1px solid var(--line);
+}
+
+.bonus-badge {
+  position: absolute;
+  top: 8px;
+  left: 10px;
 }
 
 .bonus-badge {
@@ -502,6 +544,12 @@ canvas {
 }
 
 .help-box {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  width: min(92vw, 500px);
+  z-index: 30;
   background: var(--lavender);
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -525,6 +573,11 @@ canvas {
   border-radius: 22px 22px 16px 16px;
   padding: 12px;
   box-shadow: 0 12px 32px rgba(63, 58, 74, 0.18);
+}
+
+.house-sheet.map-sheet {
+  width: min(520px, 100%);
+  max-height: min(94dvh, 860px);
 }
 
 .house-head {
@@ -557,7 +610,8 @@ canvas {
 .house-scene {
   position: relative;
   margin-top: 10px;
-  min-height: 248px;
+  min-height: 280px;
+  height: 300px;
   border-radius: 18px;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -633,17 +687,23 @@ canvas {
 .furn-drag {
   position: absolute;
   z-index: 3;
-  width: 36px;
-  height: 36px;
-  margin-left: -18px;
-  margin-top: -18px;
-  border: 1px solid var(--line);
+  width: 78px;
+  height: 64px;
+  margin-left: -39px;
+  margin-top: -32px;
+  border: none;
   border-radius: 12px;
-  background: rgba(255, 253, 249, 0.92);
-  font-size: 13px;
-  font-weight: 800;
+  background: transparent;
+  padding: 0;
   cursor: grab;
   touch-action: none;
+}
+
+.furn-drag svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
 }
 
 .furn-drag.lifted {
@@ -785,6 +845,16 @@ canvas {
   border-radius: 14px;
   padding: 8px;
   text-align: center;
+}
+
+.shop-emoji svg {
+  width: 54px;
+  height: 42px;
+}
+
+.shop-emoji svg {
+  width: 54px;
+  height: 42px;
 }
 
 .shop-emoji {
@@ -1034,6 +1104,25 @@ canvas {
   opacity: 0.92;
 }
 
+.chapter-scene.map-scene {
+  height: 100%;
+  opacity: 1;
+}
+
+.windmill {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: windmill 6s linear infinite;
+}
+
+.flutter {
+  animation: flutter 1.6s ease-in-out infinite;
+}
+
+.firefly {
+  animation: firefly 1.4s ease-in-out infinite;
+}
+
 .chapter-scene svg {
   width: 100%;
   height: 100%;
@@ -1041,12 +1130,12 @@ canvas {
 }
 
 .board-frame {
-  padding: 10px;
+  padding: 8px;
   border-radius: 28px;
   background: linear-gradient(180deg, #fff6e8 0%, #f3d7b8 100%);
   box-shadow:
-    0 10px 0 #e2c19a,
-    0 16px 28px rgba(120, 80, 50, 0.18),
+    0 8px 0 #e2c19a,
+    0 12px 22px rgba(120, 80, 50, 0.18),
     inset 0 2px 0 rgba(255, 255, 255, 0.8);
 }
 
@@ -1060,6 +1149,7 @@ canvas {
 .game-nav {
   display: flex;
   gap: 6px;
+  flex: 0 0 auto;
 }
 
 .item-btn,
@@ -1102,7 +1192,7 @@ canvas {
 
 .nav-btn {
   position: relative;
-  min-height: 54px;
+  min-height: 48px;
 }
 
 .nav-badge {
@@ -1122,7 +1212,8 @@ canvas {
 .mini-btn {
   flex-direction: row;
   justify-content: center;
-  min-height: 32px;
+  min-height: 28px;
+  padding: 4px 2px;
 }
 
 .win-rewards {
@@ -1149,16 +1240,19 @@ canvas {
 }
 
 .aim-banner {
-  position: absolute;
-  left: 50%;
-  bottom: 10px;
-  transform: translateX(-50%);
-  background: rgba(255, 253, 249, 0.96);
+  display: inline-block;
+  margin-top: 2px;
+  background: rgba(255, 243, 214, 0.98);
   border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 12px;
+  padding: 3px 8px;
+  font-size: 11px;
   font-weight: 800;
-  z-index: 6;
+  color: #8a6a20;
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .room25 {
@@ -1306,10 +1400,32 @@ canvas {
 
 .adventure-map {
   position: relative;
-  height: 760px;
+  height: min(72dvh, 760px);
+  min-height: 560px;
   margin-top: 8px;
   overflow: auto;
   border-radius: 16px;
+}
+
+.map-canvas {
+  position: relative;
+  height: 860px;
+  min-height: 100%;
+}
+
+.map-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.map-scene svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .adventure-path {
@@ -1324,6 +1440,12 @@ canvas {
   position: absolute;
   transform: translate(-50%, -50%);
   z-index: 2;
+}
+
+.adv-node {
+  min-width: 46px;
+  background: #fffdf9;
+  box-shadow: 0 4px 10px rgba(90, 80, 120, 0.18);
 }
 
 .adv-node.challenge {
@@ -1359,12 +1481,13 @@ canvas {
 }
 
 .map-chest-hint {
-  position: sticky;
-  bottom: 0;
+  position: relative;
+  z-index: 3;
   text-align: center;
   font-size: 11px;
   color: #6b6580;
   padding: 6px;
+  background: rgba(255, 253, 249, 0.82);
 }
 
 .wear-now {
@@ -1375,6 +1498,364 @@ canvas {
   .goal-slot,
   .score-layers {
     font-size: 12px;
+  }
+}
+
+.celebrate-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  background:
+    radial-gradient(circle at 20% 30%, rgba(255, 224, 138, 0.35), transparent 28%),
+    radial-gradient(circle at 80% 20%, rgba(201, 168, 255, 0.32), transparent 26%),
+    radial-gradient(circle at 50% 80%, rgba(255, 179, 204, 0.28), transparent 30%);
+  animation: celebrate-flash 1.2s ease-out;
+}
+
+.petal-burst,
+.companion-bubble,
+.zzz-float,
+.house-bubble,
+.room-light,
+.wallpaper,
+.wall-frames,
+.room-plants {
+  pointer-events: none;
+}
+
+.top-row,
+.mode-row,
+.mini-actions,
+.game-nav,
+.item-bar,
+.companion-stage {
+  flex: 0 0 auto;
+}
+
+@media (max-height: 760px) {
+  .page-shell {
+    gap: 3px;
+    padding-top: max(2px, env(safe-area-inset-top));
+    padding-bottom: calc(4px + env(safe-area-inset-bottom));
+  }
+
+  .hud-stack {
+    height: 84px;
+  }
+
+  .hud-row {
+    height: 40px;
+  }
+
+  .goal-layers {
+    height: 42px;
+    padding: 2px 6px;
+  }
+
+  .companion-stage {
+    min-height: 50px;
+  }
+
+  .item-btn,
+  .nav-btn {
+    padding: 4px 1px;
+    min-height: 42px;
+    font-size: 10px;
+  }
+
+  .mini-btn {
+    min-height: 24px;
+  }
+
+  .board-frame {
+    padding: 6px;
+    border-radius: 22px;
+  }
+}
+
+@media (max-height: 680px) {
+  .hud-stack {
+    height: 76px;
+  }
+
+  .mode-row {
+    min-height: 30px;
+  }
+
+  .seg button {
+    padding: 4px 6px !important;
+    font-size: 12px !important;
+  }
+
+  .companion-stage svg {
+    width: 40px !important;
+    height: 40px !important;
+  }
+}
+
+.room-sofa,
+.room-bed,
+.room-rug {
+  background: transparent !important;
+  color: transparent;
+  font-size: 0;
+  padding: 0;
+}
+
+.room-sofa svg,
+.room-bed svg,
+.room-rug svg,
+.room-window svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.room-sofa {
+  width: 118px;
+  height: 72px;
+}
+
+.room-bed {
+  width: 78px;
+  height: 58px;
+}
+
+.room-rug {
+  width: 96px;
+  height: 42px;
+}
+
+.wallpaper {
+  position: absolute;
+  inset: 0 0 38% 0;
+  opacity: 0.55;
+}
+
+.theme-strawberry .wallpaper {
+  background-image: repeating-linear-gradient(90deg, rgba(255, 143, 177, 0.18) 0 10px, transparent 10px 22px);
+}
+
+.theme-cream .wallpaper {
+  background-image: radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.7) 0 8px, transparent 9px),
+    radial-gradient(circle at 70% 50%, rgba(255, 236, 200, 0.55) 0 10px, transparent 11px);
+}
+
+.theme-mint .wallpaper {
+  background-image: radial-gradient(circle at 30% 40%, rgba(90, 170, 110, 0.16) 0 3px, transparent 4px);
+  background-size: 18px 18px;
+}
+
+.theme-starry .wallpaper {
+  background-image: radial-gradient(circle at 20% 20%, #fff6c8 0 1.4px, transparent 2px),
+    radial-gradient(circle at 70% 40%, #ffffff 0 1.2px, transparent 2px);
+  background-size: 28px 28px;
+}
+
+.room-curtains {
+  position: absolute;
+  right: 8px;
+  top: 12px;
+  width: 92px;
+  height: 78px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.room-curtains svg,
+.wall-frames svg,
+.room-plants svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.room-light {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(128deg, transparent 36%, rgba(255, 236, 180, 0.28) 50%, transparent 64%);
+}
+
+.period-dusk .room-light {
+  background: linear-gradient(128deg, transparent 36%, rgba(255, 176, 120, 0.3) 50%, transparent 64%);
+}
+
+.period-night .room-light {
+  background: linear-gradient(128deg, transparent 36%, rgba(170, 190, 255, 0.22) 50%, transparent 64%);
+}
+
+.period-dawn .room-light {
+  background: linear-gradient(128deg, transparent 36%, rgba(255, 214, 170, 0.3) 50%, transparent 64%);
+}
+
+.wall-frames,
+.room-plants {
+  position: absolute;
+  z-index: 1;
+}
+
+.wall-frames {
+  left: 10px;
+  top: 18px;
+  width: 86px;
+  height: 54px;
+}
+
+.room-plants {
+  left: 8px;
+  bottom: 42%;
+  width: 70px;
+  height: 70px;
+}
+
+.live-pet.pose-walk svg {
+  animation: pet-walk 0.45s ease-in-out infinite;
+}
+
+.live-pet.pose-rest svg {
+  transform: scaleY(0.78) translateY(8px);
+}
+
+.live-pet.pose-roll svg {
+  animation: pet-roll 0.9s ease-in-out;
+}
+
+.live-pet.pose-stretch svg {
+  animation: pet-stretch 0.8s ease-in-out;
+}
+
+.live-pet.pose-nuzzle svg {
+  animation: pet-bob 0.6s ease-in-out infinite;
+}
+
+.heart-pop,
+.social-zzz {
+  position: absolute;
+  font-weight: 800;
+  pointer-events: none;
+  z-index: 5;
+  animation: sleep-bob 1s ease-in-out infinite;
+}
+
+.furn-toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  z-index: 8;
+  background: rgba(255, 253, 249, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 8px;
+}
+
+.shot-preview {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 92px;
+  border-radius: 10px;
+  border: 2px solid #fff;
+  box-shadow: 0 6px 16px rgba(90, 80, 120, 0.2);
+  z-index: 9;
+}
+
+.map-runner {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, -80%);
+  pointer-events: none;
+  transition: none;
+}
+
+.map-print,
+.map-spark {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffe08a;
+  pointer-events: none;
+  z-index: 3;
+  animation: spark-fade 0.8s ease-out forwards;
+}
+
+@keyframes pet-walk {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(4deg);
+  }
+}
+
+@keyframes pet-roll {
+  0% {
+    transform: rotate(0);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pet-stretch {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(1.18) scaleY(0.9);
+  }
+}
+
+@keyframes celebrate-flash {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.15;
+  }
+}
+
+@keyframes spark-fade {
+  to {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.4);
+  }
+}
+
+@keyframes windmill {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes flutter {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(8px, -6px);
+  }
+}
+
+@keyframes firefly {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
   }
 }
 
