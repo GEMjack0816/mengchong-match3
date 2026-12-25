@@ -59,14 +59,14 @@ export interface FurnitureDef {
 }
 
 export const FURNITURE: FurnitureDef[] = [
-  { id: "strawberryRug", name: "草莓地毯", price: 80, emoji: "🍓", desc: "软软的草莓粉地毯" },
-  { id: "creamBed", name: "奶油猫窝", price: 120, emoji: "🛏️", desc: "奶油色圆滚滚猫窝" },
-  { id: "cloudLamp", name: "云朵吊灯", price: 100, emoji: "☁️", desc: "会发光的云朵灯" },
-  { id: "dessertTable", name: "甜品茶几", price: 140, emoji: "🧁", desc: "摆满马卡龙的小茶几" },
-  { id: "starCurtain", name: "星星窗帘", price: 110, emoji: "⭐", desc: "夜晚也会闪闪的窗帘" },
-  { id: "matchaPlant", name: "抹茶小盆栽", price: 70, emoji: "🪴", desc: "清新抹茶绿小盆栽" },
-  { id: "honeyShelf", name: "蜂蜜小架", price: 90, emoji: "🍯", desc: "摆着蜂蜜罐的木架" },
-  { id: "pawCushion", name: "爪印靠垫", price: 60, emoji: "🐾", desc: "粉粉的爪印靠垫" },
+  { id: "strawberryRug", name: "编织流苏云朵地毯", price: 80, emoji: "☁️", desc: "软软的流苏云朵地毯" },
+  { id: "creamBed", name: "草莓毛绒宠物窝", price: 120, emoji: "🍓", desc: "带蝴蝶结和软垫的宠物窝" },
+  { id: "cloudLamp", name: "蝴蝶结落地灯", price: 100, emoji: "🎀", desc: "会发光的蝴蝶结落地灯" },
+  { id: "dessertTable", name: "圆润小茶几", price: 140, emoji: "🧁", desc: "摆满马卡龙的小茶几" },
+  { id: "starCurtain", name: "奶油松饼双人沙发", price: 110, emoji: "🛋️", desc: "带靠枕的圆润木脚沙发" },
+  { id: "matchaPlant", name: "龟背竹盆栽", price: 70, emoji: "🪴", desc: "清新绿植小盆栽" },
+  { id: "honeyShelf", name: "甜品小推车", price: 90, emoji: "🍯", desc: "摆着蜂蜜罐的小推车" },
+  { id: "pawCushion", name: "原木猫爬架", price: 60, emoji: "🪵", desc: "圆润原木猫爬架" },
 ];
 
 export interface RarePetDef {
@@ -367,5 +367,6 @@ export function addShard(house: PetHouseState, id: RarePetId, n = 1): PetHouseSt
 }
 
 export function furniturePosOf(house: PetHouseState, id: FurnitureId): FurniturePos {
-  return house.furniturePos[id] ?? DEFAULT_FURNITURE_POS[id];
+  const pos = house.furniturePos[id] ?? DEFAULT_FURNITURE_POS[id];
+  return { x: pos.x, y: pos.y, rot: pos.rot ?? 0, flip: pos.flip ?? false };
 }

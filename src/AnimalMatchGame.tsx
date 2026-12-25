@@ -71,7 +71,10 @@ export default function AnimalMatchGame() {
   const [goalPulse, setGoalPulse] = useState<number>(-1);
   const [companionLine, setCompanionLine] = useState("");
   const [toast, setToast] = useState("");
+  const pendingToasts = useRef<string[]>([]);
+  const toastTimer = useRef<number | null>(null);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [mapRun, setMapRun] = useState<{ from: number; to: number } | null>(null);
   const [lastReward, setLastReward] = useState<{ fish: number; coins: number; shard: RarePetId | null }>({ fish: 0, coins: 0, shard: null });
   const lastRewardRef = useRef(lastReward);
   lastRewardRef.current = lastReward;
@@ -92,13 +95,31 @@ export default function AnimalMatchGame() {
     lastMoveWin: false,
     skillCharge: initial.petHouse.skillCharge,
     aimMode: "none",
+    phase: "idle",
+    celebrate: false,
   });
   const hudRef = useRef(hud);
   hudRef.current = hud;
 
   const showToast = (text: string): void => {
     setToast(text);
-    window.setTimeout(() => setToast(""), 2600);
+    if (toastTimer.current != null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 2600);
+  };
+
+  const queueDailyToast = (text: string): void => {
+    pendingToasts.current.push(text);
+  };
+
+  const flushDailyToasts = (): void => {
+    const g = gameRef.current;
+    if (g && g.phase === "busy") return;
+    const next = pendingToasts.current.shift();
+    if (!next) return;
+    showToast(next);
+    if (pendingToasts.current.length) {
+      window.setTimeout(() => flushDailyToasts(), 2700);
+    }
   };
 
   const persist = (mutator?: (d: SaveData) => void): void => {
@@ -163,6 +184,7 @@ export default function AnimalMatchGame() {
     };
     saveRef.current.maxUnlocked = Math.max(saveRef.current.maxUnlocked, Math.min(MAX_LEVEL, level + 1));
     saveRef.current.currentLevel = Math.min(MAX_LEVEL, level);
+    if (firstClear && level < MAX_LEVEL) setMapRun({ from: level, to: level + 1 });
     const delta = starDeltaRewards(paidStars, Math.max(paidStars, safeStars), firstClear);
     let nextHouse = houseRef.current;
     let shard: RarePetId | null = null;
@@ -273,10 +295,10 @@ export default function AnimalMatchGame() {
         for (const q of next.quests) {
           const before = prev.quests.find((x) => x.id === q.id);
           if (q.progress >= q.target && (before?.progress ?? 0) < q.target) {
-            showToast("✨ 每日任务完成：" + q.title + "，快去领奖！");
+            queueDailyToast("✨ 每日任务完成：" + q.title + "，快去领奖！");
           }
         }
-        if (info.combo >= 2) {
+        if (info.combo >= 4) {
           const lines = COMPANION_CHEERS[info.combo >= 8 ? 8 : info.combo >= 5 ? 5 : info.combo >= 3 ? 3 : 2];
           setCompanionLine(lines[Math.floor(Math.random() * lines.length)]);
           sfx.play("cheer");
@@ -288,9 +310,16 @@ export default function AnimalMatchGame() {
         houseRef.current = next;
         setHouse(next);
       },
+      onItemUsed: (id) => {
+        if (houseRef.current.items[id] <= 0) return;
+        applyHouse({ ...houseRef.current, items: { ...houseRef.current.items, [id]: houseRef.current.items[id] - 1 } });
+      },
       onWinReady: (info) => settleClear(info.level, info.score, info.stars, info.lastMoveWin),
       onBonusProgress: (info) => settleClear(info.level, info.score, info.stars, gameRef.current?.lastMoveWin ?? false),
-      onSettled: () => schedulePersist(),
+      onSettled: () => {
+        schedulePersist();
+        window.setTimeout(() => flushDailyToasts(), 40);
+      },
       getWorn: (t) => houseRef.current.pets[t]?.worn ?? "none",
       getPetLevel: (t) => houseRef.current.pets[t]?.level ?? 1,
       getCompanion: () => ({
@@ -364,6 +393,10 @@ export default function AnimalMatchGame() {
     window.addEventListener("touchend", unlockAudio, { passive: true });
     window.addEventListener("click", unlockAudio);
     window.addEventListener("keydown", unlockAudio);
+    const onEsc = (ev: KeyboardEvent): void => {
+      if (ev.key === "Escape") gameRef.current?.cancelAim();
+    };
+    window.addEventListener("keydown", onEsc);
     canvas.addEventListener("touchmove", blockScroll, { passive: false });
     const onHide = (): void => persist();
     window.addEventListener("pagehide", onHide);
@@ -389,6 +422,9 @@ export default function AnimalMatchGame() {
         skipBonus: () => void;
         forceLose: () => void;
         forceCombo: (n: number) => void;
+        getFx: () => { banners: string[]; floats: string[]; shake: number; combo: number; celebrate: boolean };
+        seedDailyAnimals: (n: number) => void;
+        cellHasPiece: (cell: number) => boolean;
         findHint: () => [number, number] | null;
         swapHint: () => void;
         fillSkill: () => void;
@@ -421,11 +457,31 @@ export default function AnimalMatchGame() {
       },
       forceCombo: (n: number) => {
         const g = gameRef.current;
-        if (!g) return;
+        const s = sfxRef.current;
+        if (!g || !s) return;
+        g.banners = [];
         g.combo = n;
+        g.playComboFeedback(27, 180, 3, 200, 200, s);
         g.syncHud(true);
-        const lines = n >= 8 ? ["无敌萌神！我要欢呼！"] : n >= 5 ? ["超厉害！我跳起来啦！"] : ["哇塞！太厉害啦～"];
-        setCompanionLine(lines[0]);
+        if (n >= 4) {
+          const lines = n >= 8 ? ["无敌萌神！我要欢呼！"] : n >= 5 ? ["超厉害！我跳起来啦！"] : ["哇塞！太厉害啦～"];
+          setCompanionLine(lines[0]);
+        }
+      },
+      getFx: () => gameRef.current?.fxSnapshot() ?? { banners: [], floats: [], shake: 0, combo: 0, celebrate: false },
+      seedDailyAnimals: (n: number) => {
+        const cur = ensureDaily(dailyRef.current);
+        const next = {
+          ...cur,
+          quests: cur.quests.map((q) => (q.kind === "clearAnimals" ? { ...q, progress: Math.max(0, Math.min(q.target, n)) } : q)),
+        };
+        applyDaily(next);
+      },
+      cellHasPiece: (cell: number) => {
+        const g = gameRef.current;
+        if (!g) return false;
+        const p = g.grid[Math.floor(cell / 8)]?.[cell % 8];
+        return !!p;
       },
       findHint: () => gameRef.current?.findHint() ?? null,
       swapHint: () => {
@@ -468,6 +524,7 @@ export default function AnimalMatchGame() {
       window.removeEventListener("touchend", unlockAudio);
       window.removeEventListener("click", unlockAudio);
       window.removeEventListener("keydown", unlockAudio);
+      window.removeEventListener("keydown", onEsc);
       window.removeEventListener("pagehide", onHide);
       window.removeEventListener("beforeunload", onHide);
       canvas.removeEventListener("touchmove", blockScroll);
@@ -518,6 +575,7 @@ export default function AnimalMatchGame() {
     if (m === modeRef.current) return;
     const g = gameRef.current;
     if (!g) return;
+    g.cancelAim();
     persist((d) => {
       d.boards[g.mode] = g.snapshot();
     });
@@ -538,6 +596,7 @@ export default function AnimalMatchGame() {
   const doRestart = (): void => {
     const g = gameRef.current;
     if (!g) return;
+    g.cancelAim();
     persist((d) => {
       d.pendingClear = null;
     });
@@ -562,6 +621,7 @@ export default function AnimalMatchGame() {
   const startLevel = (level: number): void => {
     const g = gameRef.current;
     if (!g) return;
+    g.cancelAim();
     persist((d) => {
       d.boards.level = null;
       d.currentLevel = level;
@@ -609,32 +669,21 @@ export default function AnimalMatchGame() {
     });
   };
 
-  const spendItem = (id: ItemId): boolean => {
-    if (houseRef.current.items[id] <= 0) {
-      showToast(ITEM_META[id].name + "用完啦，去小屋用金币补充吧");
-      return false;
-    }
-    applyHouse({ ...houseRef.current, items: { ...houseRef.current.items, [id]: houseRef.current.items[id] - 1 } });
-    return true;
-  };
-
   const useItem = (id: ItemId): void => {
     const g = gameRef.current;
     const s = sfxRef.current;
     if (!g || !s) return;
+    if (houseRef.current.items[id] <= 0) {
+      showToast(ITEM_META[id].name + "用完啦，去小屋用金币补充吧");
+      return;
+    }
     if (id === "hammer" || id === "wand") {
-      if (g.aimMode === id) {
-        g.setAim(id);
-        applyHouse({ ...houseRef.current, items: { ...houseRef.current.items, [id]: houseRef.current.items[id] + 1 } });
-        return;
-      }
-      if (!spendItem(id)) return;
       g.setAim(id);
       return;
     }
-    if (!spendItem(id)) return;
-    if (id === "shuffle") g.shuffleBoard(s);
-    if (id === "gift") g.openGift(s);
+    const ok = id === "shuffle" ? g.shuffleBoard(s) : g.openGift(s);
+    if (!ok) return;
+    applyHouse({ ...houseRef.current, items: { ...houseRef.current.items, [id]: houseRef.current.items[id] - 1 } });
   };
 
   const castSkill = (): void => {
@@ -782,7 +831,9 @@ export default function AnimalMatchGame() {
     gap: 4,
     userSelect: "none",
     WebkitUserSelect: "none",
-    minHeight: "100dvh",
+    height: "100dvh",
+    maxHeight: "100dvh",
+    overflow: "hidden",
   };
   const pill: CSSProperties = {
     background: pillBg,
@@ -795,7 +846,7 @@ export default function AnimalMatchGame() {
     justifyContent: "center",
     minWidth: 0,
     flex: 1,
-    height: 52,
+    height: "100%",
     overflow: "hidden",
   };
   const label: CSSProperties = { fontSize: 11, color: theme.text.secondary, lineHeight: "14px", whiteSpace: "nowrap" };
@@ -941,7 +992,8 @@ export default function AnimalMatchGame() {
         )}
       </div>
 
-      <div ref={boardWrapRef} className="board-wrap" data-testid="board-wrap">
+      <div className="board-slot">
+      <div ref={boardWrapRef} className="board-wrap" data-testid="board-wrap" data-phase={hud.phase}>
         {tutorial && TUTORIALS[tutorial] && (
           <div className="tutorial-tip" data-testid="tutorial-tip">
             <div>
@@ -969,7 +1021,7 @@ export default function AnimalMatchGame() {
             onPointerMove={onMove}
             onPointerUp={onUp}
             onPointerCancel={onUp}
-            style={{ width: "100%", aspectRatio: "1 / 1", display: "block", touchAction: "none", borderRadius: 18 }}
+            style={{ width: "100%", height: "100%", display: "block", touchAction: "none", borderRadius: 18 }}
           />
         </div>
         {flies.map((f) => (
@@ -988,16 +1040,11 @@ export default function AnimalMatchGame() {
             {f.kind === "animal" ? <AnimalAvatar t={f.t} size={28} /> : <ObstacleIcon kind={f.kind} size={24} />}
           </span>
         ))}
-        {hud.combo >= 2 && <div className="combo-badge">连击 x{hud.combo}</div>}
+        {hud.celebrate && <div className="celebrate-layer" data-testid="celebrate-layer" aria-hidden />}
         {hud.bonus && (
           <button type="button" className="bonus-badge skip-bonus" data-testid="skip-bonus" onClick={() => gameRef.current?.skipBonusNow()}>
             剩余步数大奖励 · 跳过
           </button>
-        )}
-        {hud.aimMode !== "none" && (
-          <div className="aim-banner" data-testid="aim-banner">
-            {hud.aimMode === "hammer" ? "点选一格使用小锤子" : "点选普通棋子使用魔法棒"}
-          </div>
         )}
         {hud.overlay !== "none" && (
           <div className="overlay">
@@ -1070,8 +1117,9 @@ export default function AnimalMatchGame() {
           </div>
         )}
       </div>
+      </div>
 
-      <div className={"companion-stage" + (hud.combo >= 2 || hud.skillCharge >= SKILL_MAX ? " cheer" : "")} data-testid="companion-dock">
+      <div className={"companion-stage" + (hud.combo >= 4 || hud.skillCharge >= SKILL_MAX ? " cheer" : "")} data-testid="companion-dock">
         <AnimalAvatar
           t={house.companionPet}
           size={48}
@@ -1081,7 +1129,17 @@ export default function AnimalMatchGame() {
         />
         <div className="companion-meta">
           <div className="companion-name">{PALETTES[house.companionPet].name} 陪玩中</div>
-          {companionLine && <div className="companion-bubble">{companionLine}</div>}
+          {hud.aimMode !== "none" && (
+            <div className="aim-banner" data-testid="aim-banner">
+              {hud.aimMode === "hammer" ? "点选一格使用小锤子 · 再点取消" : "点选普通棋子使用魔法棒 · 再点取消"}
+            </div>
+          )}
+          {hud.combo >= 4 && hud.combo <= 6 && (
+            <div className="combo-badge" data-testid="combo-badge">
+              {hud.combo} 连击！
+            </div>
+          )}
+          {companionLine && hud.aimMode === "none" && <div className="companion-bubble">{companionLine}</div>}
           <div className="skill-bar" data-testid="skill-bar">
             <div style={{ width: Math.min(100, hud.skillCharge) + "%" }} />
           </div>
@@ -1098,7 +1156,7 @@ export default function AnimalMatchGame() {
       </div>
 
       <div className="item-bar" data-testid="item-bar">
-        {(["hammer", "shuffle", "wand", "gift"] as ItemId[]).map((id) => (
+        {(["hammer", "shuffle", "wand"] as ItemId[]).map((id) => (
           <button
             key={id}
             type="button"
@@ -1108,9 +1166,29 @@ export default function AnimalMatchGame() {
           >
             <span>{ITEM_META[id].emoji}</span>
             <b>{ITEM_META[id].name}</b>
-            <i>{house.items[id]}</i>
+            <i data-testid={"item-count-" + id}>{house.items[id]}</i>
           </button>
         ))}
+        <button
+          type="button"
+          className={"item-btn" + (hud.skillCharge >= SKILL_MAX ? " aiming" : "")}
+          onClick={castSkill}
+          data-testid="item-skill"
+        >
+          <span>🐾</span>
+          <b>萌宠技能</b>
+          <i>{Math.min(100, hud.skillCharge)}%</i>
+        </button>
+        <button
+          type="button"
+          className="item-btn"
+          onClick={() => useItem("gift")}
+          data-testid="item-gift"
+        >
+          <span>{ITEM_META.gift.emoji}</span>
+          <b>{ITEM_META.gift.name}</b>
+          <i data-testid="item-count-gift">{house.items.gift}</i>
+        </button>
       </div>
 
       <div className="mini-actions">
@@ -1149,15 +1227,13 @@ export default function AnimalMatchGame() {
         </button>
       </div>
 
-      {showHelp ? (
+      {showHelp && (
         <div className="help-box">
           <div>· 滑动或点选相邻的两只小动物交换，三个相同即可消除。</div>
           <div>· 四个连成一线 → 条纹小动物；L / T 形 → 爱心炸弹；五连 → 彩虹星星。</div>
           <div>· 两只特殊小动物互换 → 小动物大合作！</div>
           <div>· {chapter.name}：{chapter.preview}</div>
         </div>
-      ) : (
-        <div className="hint-line">滑动交换萌宠 · 小屋装扮会同步到棋盘</div>
       )}
 
       {confirmRestart && (
@@ -1207,6 +1283,9 @@ export default function AnimalMatchGame() {
           onClose={() => setShowMap(false)}
           onPick={(lv) => startLevel(lv)}
           onClaimChest={claimChest}
+          runFrom={mapRun?.from}
+          runTo={mapRun?.to}
+          onRunDone={() => setMapRun(null)}
         />
       )}
       {showDaily && (

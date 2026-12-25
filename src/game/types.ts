@@ -154,6 +154,8 @@ export interface Hud {
   lastMoveWin: boolean;
   skillCharge: number;
   aimMode: AimMode;
+  phase: Phase;
+  celebrate: boolean;
 }
 
 export interface Palette {
@@ -283,6 +285,8 @@ export interface PetProgress {
 export interface FurniturePos {
   x: number;
   y: number;
+  rot?: number;
+  flip?: boolean;
 }
 
 export interface DailyQuest {
@@ -378,7 +382,7 @@ export const N = 8;
 export const LOGICAL = 400;
 export const CELL = LOGICAL / N;
 export const POP_MS = 340;
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 export const SAVE_KEY = "mengchong-match3:save:v3";
 export const SHARD_NEED = 5;
 export const FEED_XP = 18;

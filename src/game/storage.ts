@@ -117,9 +117,13 @@ function applyWornUnlocks(house: PetHouseState): PetHouseState {
 function sanitizePos(raw: unknown, fallback: FurniturePos): FurniturePos {
   if (!raw || typeof raw !== "object") return fallback;
   const o = raw as Record<string, unknown>;
+  const rotRaw = Math.floor(asNumber(o.rot, fallback.rot ?? 0));
+  const rot = ((rotRaw % 4) + 4) % 4;
   return {
     x: Math.max(4, Math.min(96, asNumber(o.x, fallback.x))),
     y: Math.max(4, Math.min(96, asNumber(o.y, fallback.y))),
+    rot,
+    flip: asBool(o.flip, fallback.flip ?? false),
   };
 }
 

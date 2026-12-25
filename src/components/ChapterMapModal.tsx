@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { CHAPTERS, chapterOf } from "../game/chapters";
 import { chestReward } from "../game/petHouseData";
@@ -15,6 +15,9 @@ interface Props {
   onClose: () => void;
   onPick: (level: number) => void;
   onClaimChest: (level: number) => void;
+  runFrom?: number;
+  runTo?: number;
+  onRunDone?: () => void;
 }
 
 function nodePos(index: number, total: number): { x: number; y: number } {
@@ -24,16 +27,88 @@ function nodePos(index: number, total: number): { x: number; y: number } {
   return { x, y };
 }
 
-export function ChapterMapModal({ currentLevel, maxUnlocked, records, house, onClose, onPick, onClaimChest }: Props) {
+function smoothPath(points: { x: number; y: number }[]): string {
+  if (!points.length) return "";
+  let d = "M" + points[0].x + " " + points[0].y;
+  for (let i = 1; i < points.length; i++) {
+    const prev = points[i - 1];
+    const cur = points[i];
+    const mx = (prev.x + cur.x) / 2;
+    const my = (prev.y + cur.y) / 2;
+    d += " Q" + prev.x + " " + prev.y + " " + mx + " " + my;
+  }
+  const last = points[points.length - 1];
+  d += " T" + last.x + " " + last.y;
+  return d;
+}
+
+export function ChapterMapModal({
+  currentLevel,
+  maxUnlocked,
+  records,
+  house,
+  onClose,
+  onPick,
+  onClaimChest,
+  runFrom,
+  runTo,
+  onRunDone,
+}: Props) {
   const initial = chapterOf(currentLevel).id;
   const [chapterId, setChapterId] = useState(initial);
   const [preview, setPreview] = useState(false);
+  const [runner, setRunner] = useState<{ x: number; y: number } | null>(null);
+  const [prints, setPrints] = useState<{ id: number; x: number; y: number }[]>([]);
+  const [cheer, setCheer] = useState(false);
+  const pathRef = useRef<SVGPathElement | null>(null);
   const chapter = CHAPTERS.find((c) => c.id === chapterId) ?? CHAPTERS[0];
   const totalStars = useMemo(() => Object.values(records).reduce((s, r) => s + (r.stars || 0), 0), [records]);
   const levels = [];
   for (let i = chapter.from; i <= chapter.to; i++) levels.push(i);
   const companion = house.pets[house.companionPet] ?? house.pets[0];
   const standLevel = Math.min(maxUnlocked, chapter.to);
+  const points = levels.map((_, i) => {
+    const p = nodePos(i, levels.length);
+    return { x: (p.x / 100) * 320, y: (p.y / 100) * 860 };
+  });
+  const path = smoothPath(points);
+
+  useEffect(() => {
+    if (!runFrom || !runTo) return;
+    if (runFrom < chapter.from || runTo > chapter.to) return;
+    const pathEl = pathRef.current;
+    if (!pathEl) return;
+    const fromIdx = runFrom - chapter.from;
+    const toIdx = runTo - chapter.from;
+    const len = pathEl.getTotalLength();
+    const start = (fromIdx / Math.max(1, levels.length - 1)) * len;
+    const end = (toIdx / Math.max(1, levels.length - 1)) * len;
+    const t0 = performance.now();
+    const dur = 1600;
+    let raf = 0;
+    let printId = 1;
+    const tick = (now: number): void => {
+      const q = Math.min(1, (now - t0) / dur);
+      const at = start + (end - start) * q;
+      const pt = pathEl.getPointAtLength(at);
+      setRunner({ x: (pt.x / 320) * 100, y: (pt.y / 860) * 100 });
+      if (printId < 10 && q > printId / 10) {
+        setPrints((prev) => [...prev, { id: printId, x: (pt.x / 320) * 100, y: (pt.y / 860) * 100 }]);
+        printId += 1;
+      }
+      if (q < 1) raf = requestAnimationFrame(tick);
+      else {
+        setCheer(true);
+        window.setTimeout(() => {
+          setCheer(false);
+          setRunner(null);
+          onRunDone?.();
+        }, 700);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [runFrom, runTo, chapter.from, chapter.to, levels.length, onRunDone]);
 
   const overlay: CSSProperties = {
     position: "fixed",
@@ -45,13 +120,6 @@ export function ChapterMapModal({ currentLevel, maxUnlocked, records, house, onC
     zIndex: 40,
     padding: "12px 8px calc(12px + env(safe-area-inset-bottom))",
   };
-
-  const path = levels
-    .map((_, i) => {
-      const p = nodePos(i, levels.length);
-      return (i === 0 ? "M" : "L") + (p.x / 100) * 320 + " " + (p.y / 100) * 420;
-    })
-    .join(" ");
 
   return (
     <div style={overlay} role="dialog" aria-label="关卡地图" data-testid="chapter-map">
@@ -69,7 +137,14 @@ export function ChapterMapModal({ currentLevel, maxUnlocked, records, house, onC
         </div>
         <div className="chapter-tabs">
           {CHAPTERS.map((c) => (
-            <button key={c.id} type="button" className={c.id === chapterId ? "on" : ""} onClick={() => setChapterId(c.id)} style={{ borderColor: c.accent }}>
+            <button
+              key={c.id}
+              type="button"
+              className={c.id === chapterId ? "on" : ""}
+              data-testid={"chapter-tab-" + c.id}
+              onClick={() => setChapterId(c.id)}
+              style={{ borderColor: c.accent }}
+            >
               {c.icon} {c.name}
             </button>
           ))}
@@ -87,11 +162,20 @@ export function ChapterMapModal({ currentLevel, maxUnlocked, records, house, onC
         </div>
         {preview && <div className="preview-box">{chapter.preview}</div>}
         <div className="adventure-map" data-testid="adventure-map">
-          <ChapterScene chapter={chapter} />
-          <svg className="adventure-path" viewBox="0 0 320 420" preserveAspectRatio="none">
+          <div className="map-canvas">
+          <ChapterScene chapter={chapter} full />
+          <svg className="adventure-path" viewBox="0 0 320 860" preserveAspectRatio="none">
             <path d={path} fill="none" stroke="#F6E2C4" strokeWidth="14" strokeLinecap="round" />
-            <path d={path} fill="none" stroke="#E8C9A0" strokeWidth="6" strokeLinecap="round" strokeDasharray="8 8" />
+            <path ref={pathRef} d={path} fill="none" stroke="#E8C9A0" strokeWidth="6" strokeLinecap="round" strokeDasharray="8 8" />
           </svg>
+          {prints.map((p) => (
+            <span key={p.id} className="map-print" style={{ left: p.x + "%", top: p.y + "%" }} />
+          ))}
+          {runner && (
+            <div className={"map-runner" + (cheer ? " cheer" : "")} data-testid="map-runner" style={{ left: runner.x + "%", top: runner.y + "%" }}>
+              <AnimalAvatar t={house.companionPet} size={40} accessory={companion.worn} level={companion.level} mood="cute" />
+            </div>
+          )}
           {levels.map((lv, i) => {
             const locked = lv > maxUnlocked;
             const rec = records[String(lv)];
@@ -134,7 +218,7 @@ export function ChapterMapModal({ currentLevel, maxUnlocked, records, house, onC
                     {claimed ? "📭" : "🎁"}
                   </button>
                 )}
-                {lv === standLevel && standLevel >= chapter.from && standLevel <= chapter.to && (
+                {!runner && lv === standLevel && standLevel >= chapter.from && standLevel <= chapter.to && (
                   <div className="map-companion" data-testid="map-companion">
                     <AnimalAvatar t={house.companionPet} size={36} accessory={companion.worn} level={companion.level} />
                   </div>
@@ -143,6 +227,7 @@ export function ChapterMapModal({ currentLevel, maxUnlocked, records, house, onC
             );
           })}
           <div className="map-chest-hint">每 5 关有宝箱 · 每 20 关是主题挑战 · 奖励含金币 {chestReward(5).coins}+</div>
+          </div>
         </div>
       </div>
     </div>
