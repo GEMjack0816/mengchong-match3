@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import { ChapterMapModal } from "./components/ChapterMapModal";
+import { ChapterScene } from "./components/ChapterScene";
 import { AnimalAvatar, ObstacleIcon } from "./components/AnimalAvatar";
 import { DailyQuestModal } from "./components/DailyQuestModal";
 import { CoinIcon, FishIcon, WalletAmount } from "./components/Icons";
+import { BoardNavIcon, DailyNavIcon, HouseNavIcon, MapNavIcon } from "./components/NavIcons";
 import { PetHouseModal } from "./components/PetHouseModal";
 import { Sfx } from "./game/audio";
 import { TUTORIALS, chapterOf } from "./game/chapters";
@@ -14,15 +16,19 @@ import {
   addShard,
   applyPetXp,
   bumpDaily,
+  challengeBonus,
+  chestReward,
+  clearRewards,
   ensureDaily,
   evaluateRareUnlocks,
+  isOutfitUnlocked,
   pickShardDrop,
   starDeltaRewards,
   totalStars,
 } from "./game/petHouseData";
 import { loadSave, makeRunId, writeSave } from "./game/storage";
-import type { CollectFly, DailyState, Goal, Hud, Mode, PendingClear, PetHouseState, SaveData } from "./game/types";
-import { CELL, LOGICAL, MAX_LEVEL, PALETTES, localDateKey } from "./game/types";
+import type { CollectFly, DailyState, Goal, Hud, ItemId, Mode, PendingClear, PetHouseState, RarePetId, SaveData } from "./game/types";
+import { CELL, ITEM_META, LOGICAL, MAX_LEVEL, PALETTES, SKILL_MAX, isChallengeLevel, localDateKey } from "./game/types";
 import { useGrokTheme } from "./theme";
 
 function goalLabel(kind: Goal["kind"], t: number, left: number): string {
@@ -64,6 +70,11 @@ export default function AnimalMatchGame() {
   const [flies, setFlies] = useState<(CollectFly & { toX: number; toY: number })[]>([]);
   const [goalPulse, setGoalPulse] = useState<number>(-1);
   const [companionLine, setCompanionLine] = useState("");
+  const [toast, setToast] = useState("");
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const [lastReward, setLastReward] = useState<{ fish: number; coins: number; shard: RarePetId | null }>({ fish: 0, coins: 0, shard: null });
+  const lastRewardRef = useRef(lastReward);
+  lastRewardRef.current = lastReward;
   const [hud, setHud] = useState<Hud>({
     level: initial.currentLevel,
     score: 0,
@@ -79,9 +90,16 @@ export default function AnimalMatchGame() {
     mode: initial.currentMode,
     bonus: false,
     lastMoveWin: false,
+    skillCharge: initial.petHouse.skillCharge,
+    aimMode: "none",
   });
   const hudRef = useRef(hud);
   hudRef.current = hud;
+
+  const showToast = (text: string): void => {
+    setToast(text);
+    window.setTimeout(() => setToast(""), 2600);
+  };
 
   const persist = (mutator?: (d: SaveData) => void): void => {
     const d = saveRef.current;
@@ -91,8 +109,10 @@ export default function AnimalMatchGame() {
       d.currentMode = g.mode;
       if (g.mode === "level") d.currentLevel = g.level;
       if (g.mode === "relax") d.relaxBest = Math.max(d.relaxBest, g.best, g.score);
+      d.petHouse = { ...houseRef.current, skillCharge: g.skillCharge };
+    } else {
+      d.petHouse = houseRef.current;
     }
-    d.petHouse = houseRef.current;
     d.daily = dailyRef.current;
     d.muted = sfxRef.current?.muted ?? d.muted;
     mutator?.(d);
@@ -145,6 +165,7 @@ export default function AnimalMatchGame() {
     saveRef.current.currentLevel = Math.min(MAX_LEVEL, level);
     const delta = starDeltaRewards(paidStars, Math.max(paidStars, safeStars), firstClear);
     let nextHouse = houseRef.current;
+    let shard: RarePetId | null = null;
     if (delta.fish || delta.coins) {
       nextHouse = {
         ...nextHouse,
@@ -154,8 +175,20 @@ export default function AnimalMatchGame() {
     }
     if (!sameRun) {
       const drop = pickShardDrop(safeStars, false);
-      if (drop) nextHouse = addShard(nextHouse, drop, 1);
+      if (drop) {
+        shard = drop;
+        nextHouse = addShard(nextHouse, drop, 1);
+      }
       applyDaily(bumpDaily(ensureDaily(dailyRef.current), "clearLevel", 1));
+      if (firstClear && isChallengeLevel(level) && !nextHouse.challengeClaimed.includes(level)) {
+        const bonus = challengeBonus();
+        nextHouse = {
+          ...nextHouse,
+          fish: nextHouse.fish + bonus.fish,
+          coins: nextHouse.coins + bonus.coins,
+          challengeClaimed: [...nextHouse.challengeClaimed, level],
+        };
+      }
     }
     nextHouse = {
       ...nextHouse,
@@ -163,6 +196,13 @@ export default function AnimalMatchGame() {
     };
     houseRef.current = nextHouse;
     setHouse(nextHouse);
+    const shown = {
+      fish: (sameRun ? lastRewardRef.current.fish : 0) + delta.fish + (firstClear && isChallengeLevel(level) && !sameRun ? challengeBonus().fish : 0),
+      coins: (sameRun ? lastRewardRef.current.coins : 0) + delta.coins + (firstClear && isChallengeLevel(level) && !sameRun ? challengeBonus().coins : 0),
+      shard: shard ?? lastRewardRef.current.shard,
+    };
+    lastRewardRef.current = shown;
+    setLastReward(shown);
     const overlay: PendingClear["overlay"] = level >= MAX_LEVEL ? "allclear" : "win";
     const nextPending: PendingClear = {
       runId,
@@ -179,6 +219,7 @@ export default function AnimalMatchGame() {
       d.petHouse = nextHouse;
       d.levels = saveRef.current.levels;
       d.maxUnlocked = saveRef.current.maxUnlocked;
+      if (gameRef.current) d.boards[gameRef.current.mode] = gameRef.current.snapshot();
     });
   };
 
@@ -222,12 +263,19 @@ export default function AnimalMatchGame() {
         schedulePersist();
       },
       onMatchStats: (info) => {
-        let next = ensureDaily(dailyRef.current, localDateKey());
+        const prev = ensureDaily(dailyRef.current, localDateKey());
+        let next = prev;
         if (info.animals > 0) next = bumpDaily(next, "clearAnimals", info.animals);
         if (info.specials > 0) next = bumpDaily(next, "makeSpecial", info.specials);
         dailyRef.current = next;
         setDaily(next);
         schedulePersist();
+        for (const q of next.quests) {
+          const before = prev.quests.find((x) => x.id === q.id);
+          if (q.progress >= q.target && (before?.progress ?? 0) < q.target) {
+            showToast("✨ 每日任务完成：" + q.title + "，快去领奖！");
+          }
+        }
         if (info.combo >= 2) {
           const lines = COMPANION_CHEERS[info.combo >= 8 ? 8 : info.combo >= 5 ? 5 : info.combo >= 3 ? 3 : 2];
           setCompanionLine(lines[Math.floor(Math.random() * lines.length)]);
@@ -235,21 +283,41 @@ export default function AnimalMatchGame() {
           window.setTimeout(() => setCompanionLine(""), 1400);
         }
       },
+      onSkillCharge: (charge) => {
+        const next = { ...houseRef.current, skillCharge: charge };
+        houseRef.current = next;
+        setHouse(next);
+      },
       onWinReady: (info) => settleClear(info.level, info.score, info.stars, info.lastMoveWin),
       onBonusProgress: (info) => settleClear(info.level, info.score, info.stars, gameRef.current?.lastMoveWin ?? false),
       onSettled: () => schedulePersist(),
       getWorn: (t) => houseRef.current.pets[t]?.worn ?? "none",
       getPetLevel: (t) => houseRef.current.pets[t]?.level ?? 1,
+      getCompanion: () => ({
+        pet: houseRef.current.companionPet,
+        level: houseRef.current.pets[houseRef.current.companionPet]?.level ?? 1,
+        rare: null,
+      }),
     });
     game.best = saved.relaxBest;
+    game.skillCharge = saved.petHouse.skillCharge;
     const startMode = saved.currentMode;
     const startLevel = saved.currentLevel;
     const pending = saved.pendingClear;
     const snap = saved.boards[startMode];
     if (pending && startMode === "level" && pending.level === startLevel) {
-      game.reset("level", pending.level);
+      if (snap && snap.mode === "level" && snap.level === pending.level) {
+        game.restore(snap);
+      } else {
+        game.reset("level", pending.level);
+      }
       game.presentSettledWin(pending.score, pending.stars, pending.lastMoveWin);
       game.best = saved.relaxBest;
+      const restored = clearRewards(pending.stars, pending.firstClear);
+      const bonus = pending.firstClear && isChallengeLevel(pending.level) ? challengeBonus() : { fish: 0, coins: 0 };
+      const shown = { fish: restored.fish + bonus.fish, coins: restored.coins + bonus.coins, shard: null };
+      lastRewardRef.current = shown;
+      setLastReward(shown);
     } else if (snap && snap.mode === startMode && (startMode === "relax" || snap.level === startLevel)) {
       game.restore(snap);
       game.best = saved.relaxBest;
@@ -321,6 +389,11 @@ export default function AnimalMatchGame() {
         skipBonus: () => void;
         forceLose: () => void;
         forceCombo: (n: number) => void;
+        findHint: () => [number, number] | null;
+        swapHint: () => void;
+        fillSkill: () => void;
+        completeDaily: () => void;
+        grantChestLevel: (lv: number) => void;
       };
     };
     w.__MC = {
@@ -331,7 +404,7 @@ export default function AnimalMatchGame() {
         const s = sfxRef.current;
         if (!g || !s) return;
         for (const goal of g.goals) goal.n = 0;
-        g.score = Math.max(g.score, g.goalScore);
+        g.score = Math.max(g.score, g.goalScore, g.star3);
         g.beginWin(s);
       },
       skipBonus: () => gSkip(),
@@ -353,6 +426,33 @@ export default function AnimalMatchGame() {
         g.syncHud(true);
         const lines = n >= 8 ? ["无敌萌神！我要欢呼！"] : n >= 5 ? ["超厉害！我跳起来啦！"] : ["哇塞！太厉害啦～"];
         setCompanionLine(lines[0]);
+      },
+      findHint: () => gameRef.current?.findHint() ?? null,
+      swapHint: () => {
+        const g = gameRef.current;
+        const s = sfxRef.current;
+        const hint = g?.findHint();
+        if (!g || !s || !hint) return;
+        g.trySwap(hint[0], hint[1], s);
+      },
+      fillSkill: () => {
+        const g = gameRef.current;
+        if (!g) return;
+        g.skillCharge = SKILL_MAX;
+        g.syncHud(true);
+      },
+      completeDaily: () => {
+        const next = {
+          ...ensureDaily(dailyRef.current),
+          outfitId: "moonHat" as const,
+          quests: dailyRef.current.quests.map((q) => ({ ...q, progress: q.target })),
+        };
+        applyDaily(next);
+      },
+      grantChestLevel: (lv: number) => {
+        saveRef.current.levels[String(lv)] = { bestScore: 2000, stars: 3, cleared: true };
+        saveRef.current.maxUnlocked = Math.max(saveRef.current.maxUnlocked, Math.min(MAX_LEVEL, lv + 1));
+        persist();
       },
     };
     const gSkip = (): void => {
@@ -435,7 +535,7 @@ export default function AnimalMatchGame() {
     persist();
   };
 
-  const restart = (): void => {
+  const doRestart = (): void => {
     const g = gameRef.current;
     if (!g) return;
     persist((d) => {
@@ -446,6 +546,17 @@ export default function AnimalMatchGame() {
       d.boards[g.mode] = g.snapshot();
       d.pendingClear = null;
     });
+    setConfirmRestart(false);
+  };
+
+  const restart = (): void => {
+    const g = gameRef.current;
+    if (!g) return;
+    if (g.isRoundActive() && g.movesUsed() > 0) {
+      setConfirmRestart(true);
+      return;
+    }
+    doRestart();
   };
 
   const startLevel = (level: number): void => {
@@ -498,6 +609,47 @@ export default function AnimalMatchGame() {
     });
   };
 
+  const spendItem = (id: ItemId): boolean => {
+    if (houseRef.current.items[id] <= 0) {
+      showToast(ITEM_META[id].name + "用完啦，去小屋用金币补充吧");
+      return false;
+    }
+    applyHouse({ ...houseRef.current, items: { ...houseRef.current.items, [id]: houseRef.current.items[id] - 1 } });
+    return true;
+  };
+
+  const useItem = (id: ItemId): void => {
+    const g = gameRef.current;
+    const s = sfxRef.current;
+    if (!g || !s) return;
+    if (id === "hammer" || id === "wand") {
+      if (g.aimMode === id) {
+        g.setAim(id);
+        applyHouse({ ...houseRef.current, items: { ...houseRef.current.items, [id]: houseRef.current.items[id] + 1 } });
+        return;
+      }
+      if (!spendItem(id)) return;
+      g.setAim(id);
+      return;
+    }
+    if (!spendItem(id)) return;
+    if (id === "shuffle") g.shuffleBoard(s);
+    if (id === "gift") g.openGift(s);
+  };
+
+  const castSkill = (): void => {
+    const g = gameRef.current;
+    const s = sfxRef.current;
+    if (!g || !s) return;
+    if (g.skillCharge < SKILL_MAX) {
+      showToast("萌宠技能还在充能中～");
+      return;
+    }
+    g.castCompanionSkill(s);
+    setCompanionLine("看我的专属技能！");
+    window.setTimeout(() => setCompanionLine(""), 1400);
+  };
+
   const claimQuest = (id: string): void => {
     const q = daily.quests.find((x) => x.id === id);
     if (!q || q.claimed || q.progress < q.target) return;
@@ -519,6 +671,61 @@ export default function AnimalMatchGame() {
       fish: houseRef.current.fish + 6,
       coins: houseRef.current.coins + 30,
     });
+    sfxRef.current?.play("unlock");
+    showToast("限定装扮已解锁，可以立即穿戴！");
+  };
+
+  const claimAllDaily = (): void => {
+    let nextDaily = { ...daily };
+    let nextHouse = { ...houseRef.current };
+    for (const q of nextDaily.quests) {
+      if (q.progress >= q.target && !q.claimed) {
+        nextDaily = { ...nextDaily, quests: nextDaily.quests.map((x) => (x.id === q.id ? { ...x, claimed: true } : x)) };
+        nextHouse = { ...nextHouse, fish: nextHouse.fish + 3, coins: nextHouse.coins + 16 };
+        const drop = pickShardDrop(2, true);
+        if (drop) nextHouse = addShard(nextHouse, drop, 1);
+      }
+    }
+    if (nextDaily.quests.every((q) => q.progress >= q.target) && !nextDaily.outfitClaimed) {
+      nextDaily = { ...nextDaily, outfitClaimed: true };
+      nextHouse = {
+        ...nextHouse,
+        dailyOutfits: Array.from(new Set([...nextHouse.dailyOutfits, nextDaily.outfitId])),
+        fish: nextHouse.fish + 6,
+        coins: nextHouse.coins + 30,
+      };
+    }
+    applyDaily(nextDaily);
+    applyHouse(nextHouse);
+  };
+
+  const wearDailyOutfit = (): void => {
+    const petId = houseRef.current.companionPet;
+    if (!isOutfitUnlocked({ ...houseRef.current, dailyOutfits: Array.from(new Set([...houseRef.current.dailyOutfits, daily.outfitId])) }, petId, daily.outfitId) && !houseRef.current.dailyOutfits.includes(daily.outfitId)) {
+      return;
+    }
+    const outfits = Array.from(new Set([...houseRef.current.dailyOutfits, daily.outfitId]));
+    const pets = houseRef.current.pets.map((p, i) => (i === petId ? { ...p, worn: daily.outfitId } : p));
+    applyHouse({ ...houseRef.current, dailyOutfits: outfits, pets });
+    showToast("已经给陪玩萌宠戴上啦！");
+  };
+
+  const claimChest = (level: number): void => {
+    if (!saveRef.current.levels[String(level)]?.cleared) return;
+    if (houseRef.current.claimedChests.includes(level)) return;
+    const reward = chestReward(level);
+    let next: PetHouseState = {
+      ...houseRef.current,
+      fish: houseRef.current.fish + reward.fish,
+      coins: houseRef.current.coins + reward.coins,
+      claimedChests: [...houseRef.current.claimedChests, level],
+    };
+    if (reward.item) next = { ...next, items: { ...next.items, [reward.item]: next.items[reward.item] + 1 } };
+    if (reward.shard) {
+      const drop = pickShardDrop(3, true) ?? "sakuraFold";
+      next = addShard(next, drop, 1);
+    }
+    applyHouse(next);
     sfxRef.current?.play("unlock");
   };
 
@@ -556,6 +763,9 @@ export default function AnimalMatchGame() {
   const companion = house.pets[house.companionPet] ?? house.pets[0];
   const passDone = hud.score >= hud.goalScore;
   const collectGoals = hud.goals;
+  const claimableDaily =
+    daily.quests.filter((q) => q.progress >= q.target && !q.claimed).length +
+    (daily.quests.every((q) => q.progress >= q.target) && !daily.outfitClaimed ? 1 : 0);
 
   const wrap: CSSProperties = {
     width: "100%",
@@ -626,7 +836,8 @@ export default function AnimalMatchGame() {
   void saveTick;
 
   return (
-    <div style={wrap} className="page-shell">
+    <div style={wrap} className={"page-shell chapter-bg-" + chapter.id}>
+      <ChapterScene chapter={chapter} />
       <div className="top-row">
         <div style={{ fontSize: 16, fontWeight: 800, color: accent, whiteSpace: "nowrap" }}>萌宠消消乐</div>
         <div className="top-actions">
@@ -642,7 +853,7 @@ export default function AnimalMatchGame() {
       </div>
 
       {soundHint && (
-        <div className="sound-hint-bar" data-testid="sound-hint">
+        <div className="float-toast sound-hint-bar" data-testid="sound-hint">
           <span>开声更萌哦</span>
           <button type="button" onClick={previewSound}>
             试听
@@ -650,6 +861,11 @@ export default function AnimalMatchGame() {
           <button type="button" className="ghost" onClick={dismissSoundHint}>
             稍后
           </button>
+        </div>
+      )}
+      {toast && (
+        <div className="float-toast daily-toast" data-testid="daily-toast">
+          {toast}
         </div>
       )}
 
@@ -676,7 +892,9 @@ export default function AnimalMatchGame() {
           </div>
           <div style={pill}>
             <div style={label}>分数</div>
-            <div style={value}>{hud.score}</div>
+            <div style={value} data-testid="score-value">
+              {hud.score}
+            </div>
           </div>
         </div>
 
@@ -691,9 +909,10 @@ export default function AnimalMatchGame() {
                     key={g.kind + g.t + i}
                     className={"goal-slot" + (done ? " done" : "") + (goalPulse === i ? " pulse" : "")}
                     data-goal-index={i}
+                    data-testid={"goal-" + i}
                   >
                     {g.kind === "animal" ? (
-                      <AnimalAvatar t={g.t} size={20} accessory={house.pets[g.t]?.worn ?? "none"} level={house.pets[g.t]?.level ?? 1} />
+                      <AnimalAvatar t={g.t} size={22} accessory={house.pets[g.t]?.worn ?? "none"} level={house.pets[g.t]?.level ?? 1} />
                     ) : (
                       <ObstacleIcon kind={g.kind} size={20} />
                     )}
@@ -742,18 +961,16 @@ export default function AnimalMatchGame() {
             </button>
           </div>
         )}
-        <canvas
-          ref={canvasRef}
-          data-testid="board"
-          onPointerDown={onDown}
-          onPointerMove={onMove}
-          onPointerUp={onUp}
-          onPointerCancel={onUp}
-          style={{ width: "100%", aspectRatio: "1 / 1", display: "block", touchAction: "none", borderRadius: 22, border: "1px solid " + pillBorder }}
-        />
-        <div className={"companion-dock" + (hud.combo >= 2 ? " cheer" : "")} data-testid="companion-dock">
-          <AnimalAvatar t={house.companionPet} size={42} accessory={companion.worn} level={companion.level} mood={hud.combo >= 2 ? "cute" : "idle"} />
-          {companionLine && <div className="companion-bubble">{companionLine}</div>}
+        <div className="board-frame" data-testid="board-frame">
+          <canvas
+            ref={canvasRef}
+            data-testid="board"
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
+            style={{ width: "100%", aspectRatio: "1 / 1", display: "block", touchAction: "none", borderRadius: 18 }}
+          />
         </div>
         {flies.map((f) => (
           <span
@@ -776,6 +993,11 @@ export default function AnimalMatchGame() {
           <button type="button" className="bonus-badge skip-bonus" data-testid="skip-bonus" onClick={() => gameRef.current?.skipBonusNow()}>
             剩余步数大奖励 · 跳过
           </button>
+        )}
+        {hud.aimMode !== "none" && (
+          <div className="aim-banner" data-testid="aim-banner">
+            {hud.aimMode === "hammer" ? "点选一格使用小锤子" : "点选普通棋子使用魔法棒"}
+          </div>
         )}
         {hud.overlay !== "none" && (
           <div className="overlay">
@@ -814,10 +1036,16 @@ export default function AnimalMatchGame() {
                 </div>
               )}
               {hud.overlay !== "lose" && (
-                <div className="wallet-amount" style={{ justifyContent: "center", marginTop: 6 }}>
-                  <FishIcon size={16} />
-                  <CoinIcon size={16} />
-                  <span>奖励已入账</span>
+                <div className="win-rewards" data-testid="win-rewards">
+                  <span className="wallet-amount">
+                    <CoinIcon size={22} />
+                    <b>+{lastReward.coins}</b>
+                  </span>
+                  <span className="wallet-amount">
+                    <FishIcon size={22} />
+                    <b>+{lastReward.fish}</b>
+                  </span>
+                  {lastReward.shard && <span className="shard-drop">稀有碎片 +1</span>}
                 </div>
               )}
               <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
@@ -843,24 +1071,81 @@ export default function AnimalMatchGame() {
         )}
       </div>
 
-      <div className="bottom-actions">
-        <button type="button" style={btn(false)} onClick={restart}>
+      <div className={"companion-stage" + (hud.combo >= 2 || hud.skillCharge >= SKILL_MAX ? " cheer" : "")} data-testid="companion-dock">
+        <AnimalAvatar
+          t={house.companionPet}
+          size={48}
+          accessory={companion.worn}
+          level={companion.level}
+          mood={hud.combo >= 2 ? "cute" : "idle"}
+        />
+        <div className="companion-meta">
+          <div className="companion-name">{PALETTES[house.companionPet].name} 陪玩中</div>
+          {companionLine && <div className="companion-bubble">{companionLine}</div>}
+          <div className="skill-bar" data-testid="skill-bar">
+            <div style={{ width: Math.min(100, hud.skillCharge) + "%" }} />
+          </div>
+        </div>
+        <button
+          type="button"
+          className={"skill-btn" + (hud.skillCharge >= SKILL_MAX ? " ready" : "")}
+          onClick={castSkill}
+          data-testid="companion-skill"
+        >
+          🐾 技能
+        </button>
+        {(hud.combo >= 2 || hud.skillCharge >= SKILL_MAX) && <div className="petal-burst" aria-hidden />}
+      </div>
+
+      <div className="item-bar" data-testid="item-bar">
+        {(["hammer", "shuffle", "wand", "gift"] as ItemId[]).map((id) => (
+          <button
+            key={id}
+            type="button"
+            className={"item-btn" + (hud.aimMode === id ? " aiming" : "")}
+            onClick={() => useItem(id)}
+            data-testid={"item-" + id}
+          >
+            <span>{ITEM_META[id].emoji}</span>
+            <b>{ITEM_META[id].name}</b>
+            <i>{house.items[id]}</i>
+          </button>
+        ))}
+      </div>
+
+      <div className="mini-actions">
+        <button type="button" className="mini-btn" onClick={restart} data-testid="restart-btn">
           重开
         </button>
-        <button type="button" style={btn(false)} onClick={hint}>
+        <button type="button" className="mini-btn" onClick={hint}>
           提示
         </button>
-        <button type="button" style={btn(false)} onClick={() => setShowHouse(true)} data-testid="open-house">
+        <button type="button" className="mini-btn" onClick={() => setShowHelp((v) => !v)}>
+          玩法
+        </button>
+      </div>
+
+      <div className="game-nav" data-testid="game-nav">
+        <button type="button" className="nav-btn on" data-testid="nav-board">
+          <BoardNavIcon />
+          棋盘
+        </button>
+        <button type="button" className="nav-btn" onClick={() => setShowMap(true)} data-testid="open-map">
+          <MapNavIcon />
+          冒险
+        </button>
+        <button type="button" className="nav-btn" onClick={() => setShowHouse(true)} data-testid="open-house">
+          <HouseNavIcon />
           小屋
         </button>
-        <button type="button" style={btn(false)} onClick={() => setShowMap(true)} data-testid="open-map">
-          地图
-        </button>
-        <button type="button" style={btn(false)} onClick={() => setShowDaily(true)} data-testid="open-daily">
+        <button type="button" className="nav-btn" onClick={() => setShowDaily(true)} data-testid="open-daily">
+          <DailyNavIcon />
           每日
-        </button>
-        <button type="button" style={btn(false)} onClick={() => setShowHelp((v) => !v)}>
-          玩法
+          {claimableDaily > 0 && (
+            <span className="nav-badge" data-testid="daily-badge">
+              {claimableDaily}
+            </span>
+          )}
         </button>
       </div>
 
@@ -873,6 +1158,23 @@ export default function AnimalMatchGame() {
         </div>
       ) : (
         <div className="hint-line">滑动交换萌宠 · 小屋装扮会同步到棋盘</div>
+      )}
+
+      {confirmRestart && (
+        <div className="confirm-mask" data-testid="restart-confirm">
+          <div className="overlay-card">
+            <div className="overlay-title">确定要重新开始本关吗？</div>
+            <div className="muted">当前分数 {hud.score}，重开会清空本局进度。</div>
+            <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+              <button type="button" style={btn(false)} onClick={() => setConfirmRestart(false)} data-testid="restart-cancel">
+                继续当前局
+              </button>
+              <button type="button" style={btn(true)} onClick={doRestart} data-testid="restart-ok">
+                确认重开
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {showHouse && (
@@ -901,12 +1203,22 @@ export default function AnimalMatchGame() {
           currentLevel={hud.level}
           maxUnlocked={saveRef.current.maxUnlocked}
           records={records}
+          house={house}
           onClose={() => setShowMap(false)}
           onPick={(lv) => startLevel(lv)}
+          onClaimChest={claimChest}
         />
       )}
       {showDaily && (
-        <DailyQuestModal daily={daily} house={house} onClose={() => setShowDaily(false)} onClaimQuest={claimQuest} onClaimOutfit={claimOutfit} />
+        <DailyQuestModal
+          daily={daily}
+          house={house}
+          onClose={() => setShowDaily(false)}
+          onClaimQuest={claimQuest}
+          onClaimOutfit={claimOutfit}
+          onClaimAll={claimAllDaily}
+          onWearOutfit={wearDailyOutfit}
+        />
       )}
     </div>
   );

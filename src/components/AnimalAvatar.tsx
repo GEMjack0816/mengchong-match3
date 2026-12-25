@@ -76,18 +76,26 @@ function StageMarks({ stage, size }: { stage: GrowthStage; size: number }) {
     return (
       <g>
         <path d={`M${size * 0.5} ${size * 0.08} Q${size * 0.58} ${size * 0.0} ${size * 0.54} ${size * 0.16}`} fill="#8FCB7A" />
-        <ellipse cx={size * 0.28} cy={size * 0.6} rx={size * 0.08} ry={size * 0.05} fill="rgba(255,122,160,0.62)" />
-        <ellipse cx={size * 0.72} cy={size * 0.6} rx={size * 0.08} ry={size * 0.05} fill="rgba(255,122,160,0.62)" />
+        <ellipse cx={size * 0.5} cy={size * 0.78} rx={size * 0.07} ry={size * 0.05} fill="#FFD6E3" />
+        <circle cx={size * 0.5} cy={size * 0.8} r={size * 0.025} fill="#FF8FB1" />
+        <ellipse cx={size * 0.28} cy={size * 0.6} rx={size * 0.09} ry={size * 0.055} fill="rgba(255,122,160,0.72)" />
+        <ellipse cx={size * 0.72} cy={size * 0.6} rx={size * 0.09} ry={size * 0.055} fill="rgba(255,122,160,0.72)" />
       </g>
     );
   }
   if (stage === "grow") {
-    return <ellipse cx={size * 0.4} cy={size * 0.36} rx={size * 0.1} ry={size * 0.045} fill="rgba(255,255,255,0.78)" />;
+    return (
+      <g>
+        <ellipse cx={size * 0.4} cy={size * 0.36} rx={size * 0.12} ry={size * 0.05} fill="rgba(255,255,255,0.82)" />
+        <ellipse cx={size * 0.62} cy={size * 0.34} rx={size * 0.08} ry={size * 0.035} fill="rgba(255,255,255,0.55)" />
+      </g>
+    );
   }
   return (
     <g>
-      <circle cx={size * 0.5} cy={size * 0.5} r={size * 0.46} fill="none" stroke="#FFE08A" strokeWidth={size * 0.03} opacity="0.7" />
-      <path d={`M${size * 0.22} ${size * 0.7} Q${size * 0.5} ${size * 0.92} ${size * 0.78} ${size * 0.7}`} fill="#C9A8FF" opacity="0.85" />
+      <circle cx={size * 0.5} cy={size * 0.5} r={size * 0.47} fill="none" stroke="#FFE08A" strokeWidth={size * 0.035} opacity="0.85" />
+      <polygon points={`${size * 0.34},${size * 0.2} ${size * 0.4},${size * 0.08} ${size * 0.46},${size * 0.18} ${size * 0.5},${size * 0.04} ${size * 0.54},${size * 0.18} ${size * 0.6},${size * 0.08} ${size * 0.66},${size * 0.2}`} fill="#FFD56A" />
+      <path d={`M${size * 0.2} ${size * 0.7} Q${size * 0.5} ${size * 0.96} ${size * 0.8} ${size * 0.7}`} fill="#C9A8FF" opacity="0.9" />
     </g>
   );
 }
@@ -96,9 +104,18 @@ export function AnimalAvatar({ t, size = 36, accessory = "none", dimmed = false,
   const p = PALETTES[t] ?? PALETTES[0];
   const stage = growthStage(level);
   const sleeping = mood === "sleep";
-  const style: CSSProperties = { width: size, height: size, display: "block", opacity: dimmed ? 0.55 : 1, filter: dimmed ? "grayscale(0.15)" : undefined };
+  const scale = stage === "baby" ? 0.82 : stage === "adult" ? 1.08 : 1;
+  const style: CSSProperties = {
+    width: size,
+    height: size,
+    display: "block",
+    opacity: dimmed ? 0.55 : 1,
+    filter: dimmed ? "grayscale(0.15)" : undefined,
+    transform: "scale(" + scale + ")",
+    transformOrigin: "center bottom",
+  };
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} style={style} aria-hidden>
+    <svg viewBox={`0 0 ${size} ${size}`} style={style} aria-hidden data-accessory={accessory} data-stage={stage}>
       <defs>
         <radialGradient id={`face-${t}-${size}`} cx="35%" cy="30%" r="70%">
           <stop offset="0%" stopColor="#FFFFFF" />

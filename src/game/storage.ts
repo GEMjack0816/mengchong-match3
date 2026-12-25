@@ -1,4 +1,13 @@
-import { defaultDaily, defaultPetHouse, defaultPetProgress, emptyShards, ensureDaily, DEFAULT_FURNITURE_POS } from "./petHouseData";
+import {
+  defaultDaily,
+  defaultPetHouse,
+  defaultPetProgress,
+  emptyShards,
+  ensureDaily,
+  isOutfitUnlocked,
+  sanitizeItems,
+  DEFAULT_FURNITURE_POS,
+} from "./petHouseData";
 import type {
   AccessoryId,
   BoardSnapshot,
@@ -16,7 +25,7 @@ import type {
   RoomThemeId,
   SaveData,
 } from "./types";
-import { MAX_LEVEL, SAVE_KEY, SAVE_VERSION, SHARD_NEED, localDateKey } from "./types";
+import { MAX_LEVEL, SAVE_KEY, SAVE_VERSION, SHARD_NEED, SKILL_MAX, localDateKey } from "./types";
 
 const ACCESSORIES: AccessoryId[] = [
   "none",
@@ -91,10 +100,18 @@ function sanitizePet(raw: unknown): PetProgress {
     xp: Math.max(0, asNumber(o.xp, 0)),
     level: Math.max(1, Math.min(5, Math.floor(asNumber(o.level, 1)))),
     unlockedAccessories,
-    worn: unlockedAccessories.includes(worn) ? worn : "none",
+    worn,
     unlockedExpressions,
     expression: unlockedExpressions.includes(expression) ? expression : "happy",
   };
+}
+
+function applyWornUnlocks(house: PetHouseState): PetHouseState {
+  const pets = house.pets.map((pet, i) => ({
+    ...pet,
+    worn: isOutfitUnlocked(house, i, pet.worn) ? pet.worn : "none",
+  }));
+  return { ...house, pets };
 }
 
 function sanitizePos(raw: unknown, fallback: FurniturePos): FurniturePos {
@@ -144,7 +161,13 @@ function sanitizeHouse(raw: unknown): PetHouseState {
     : [];
   const companionPet = Math.max(0, Math.min(5, Math.floor(asNumber(o.companionPet, 0))));
   const roomTheme = THEMES.includes(o.roomTheme as RoomThemeId) ? (o.roomTheme as RoomThemeId) : "strawberry";
-  return {
+  const claimedChests = Array.isArray(o.claimedChests)
+    ? o.claimedChests.map((n) => Math.floor(asNumber(n, 0))).filter((n) => n >= 5 && n <= MAX_LEVEL && n % 5 === 0)
+    : [];
+  const challengeClaimed = Array.isArray(o.challengeClaimed)
+    ? o.challengeClaimed.map((n) => Math.floor(asNumber(n, 0))).filter((n) => n >= 20 && n <= MAX_LEVEL && n % 20 === 0)
+    : [];
+  return applyWornUnlocks({
     fish: Math.max(0, Math.floor(asNumber(o.fish, base.fish))),
     coins: Math.max(0, Math.floor(asNumber(o.coins, base.coins))),
     pets,
@@ -158,7 +181,11 @@ function sanitizeHouse(raw: unknown): PetHouseState {
     companionPet,
     roomTheme,
     dailyOutfits,
-  };
+    items: sanitizeItems(o.items),
+    claimedChests: Array.from(new Set(claimedChests)),
+    challengeClaimed: Array.from(new Set(challengeClaimed)),
+    skillCharge: Math.max(0, Math.min(SKILL_MAX, Math.floor(asNumber(o.skillCharge, 0)))),
+  });
 }
 
 function sanitizeLevels(raw: unknown): Record<string, LevelRecord> {
@@ -178,12 +205,22 @@ function sanitizeLevels(raw: unknown): Record<string, LevelRecord> {
   return out;
 }
 
+function completeWonGoals(snap: BoardSnapshot): BoardSnapshot {
+  const won = snap.overlay === "win" || snap.overlay === "allclear";
+  if (!won || !Array.isArray(snap.goals)) return snap;
+  return {
+    ...snap,
+    goals: snap.goals.map((g) => ({ ...g, n: g.kind === "score" ? Math.min(g.n, 0) : 0 })),
+  };
+}
+
 function sanitizeBoard(raw: unknown): BoardSnapshot | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as BoardSnapshot;
   if (!Array.isArray(o.grid) || o.grid.length !== 8) return null;
   if (o.mode !== "level" && o.mode !== "relax") return null;
-  return o;
+  const skillCharge = Math.max(0, Math.min(SKILL_MAX, Math.floor(asNumber(o.skillCharge, 0))));
+  return completeWonGoals({ ...o, skillCharge });
 }
 
 function sanitizePending(raw: unknown): PendingClear | null {

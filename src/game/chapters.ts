@@ -4,7 +4,7 @@ import { MAX_LEVEL, N } from "./types";
 export const CHAPTERS: ChapterDef[] = [
   {
     id: 1,
-    name: "草莓森林",
+    name: "草莓牧场",
     subtitle: "第 1～20 关",
     from: 1,
     to: 20,
@@ -17,7 +17,7 @@ export const CHAPTERS: ChapterDef[] = [
   },
   {
     id: 2,
-    name: "奶油牧场",
+    name: "奶油云海",
     subtitle: "第 21～40 关",
     from: 21,
     to: 40,
@@ -30,7 +30,7 @@ export const CHAPTERS: ChapterDef[] = [
   },
   {
     id: 3,
-    name: "糖果海滩",
+    name: "抹茶森林",
     subtitle: "第 41～60 关",
     from: 41,
     to: 60,
@@ -43,7 +43,7 @@ export const CHAPTERS: ChapterDef[] = [
   },
   {
     id: 4,
-    name: "星空乐园",
+    name: "蜂蜜甜品镇",
     subtitle: "第 61～80 关",
     from: 61,
     to: 80,
@@ -56,7 +56,7 @@ export const CHAPTERS: ChapterDef[] = [
   },
   {
     id: 5,
-    name: "冰雪王国",
+    name: "星空梦境",
     subtitle: "第 81～100 关",
     from: 81,
     to: 100,

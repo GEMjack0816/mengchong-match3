@@ -9,9 +9,11 @@ interface Props {
   onClose: () => void;
   onClaimQuest: (id: string) => void;
   onClaimOutfit: () => void;
+  onClaimAll: () => void;
+  onWearOutfit: () => void;
 }
 
-export function DailyQuestModal({ daily, house, onClose, onClaimQuest, onClaimOutfit }: Props) {
+export function DailyQuestModal({ daily, house, onClose, onClaimQuest, onClaimOutfit, onClaimAll, onWearOutfit }: Props) {
   const overlay: CSSProperties = {
     position: "fixed",
     inset: 0,
@@ -25,6 +27,7 @@ export function DailyQuestModal({ daily, house, onClose, onClaimQuest, onClaimOu
   const allDone = daily.quests.every((q) => q.progress >= q.target);
   const outfitName = daily.outfitId === "none" ? "限定装扮" : ACCESSORY_META[daily.outfitId].name;
   const owned = house.dailyOutfits.includes(daily.outfitId);
+  const claimable = daily.quests.filter((q) => q.progress >= q.target && !q.claimed).length + (allDone && !daily.outfitClaimed && !owned ? 1 : 0);
 
   return (
     <div style={overlay} role="dialog" aria-label="每日任务" data-testid="daily-modal">
@@ -38,6 +41,9 @@ export function DailyQuestModal({ daily, house, onClose, onClaimQuest, onClaimOu
             ×
           </button>
         </div>
+        <button type="button" className="primary-btn" disabled={claimable <= 0} onClick={onClaimAll} data-testid="claim-all-daily">
+          一键全部领取{claimable > 0 ? " · " + claimable : ""}
+        </button>
         <div className="daily-list">
           {daily.quests.map((q) => {
             const done = q.progress >= q.target;
@@ -65,7 +71,7 @@ export function DailyQuestModal({ daily, house, onClose, onClaimQuest, onClaimOu
         </div>
         <div className="daily-outfit">
           <div className="shop-name">今日限定装扮 · {outfitName}</div>
-          <div className="muted">三项任务全部完成后即可解锁，解锁后可在小屋穿戴并同步到棋盘。</div>
+          <div className="muted">三项任务全部完成后即可解锁，解锁后可立刻穿戴并同步到棋盘。</div>
           <div className="wallet-amount" style={{ marginTop: 6 }}>
             <FishIcon size={15} />
             <span>全部完成额外奖励</span>
@@ -80,6 +86,11 @@ export function DailyQuestModal({ daily, house, onClose, onClaimQuest, onClaimOu
           >
             {daily.outfitClaimed || owned ? "已解锁 " + outfitName : allDone ? "领取限定装扮" : "完成全部任务后解锁"}
           </button>
+          {(daily.outfitClaimed || owned) && (
+            <button type="button" className="primary-btn wear-now" onClick={onWearOutfit} data-testid="wear-daily-outfit">
+              立即给当前萌宠穿戴
+            </button>
+          )}
         </div>
       </div>
     </div>
