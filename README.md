@@ -1,1 +1,57 @@
-# mengchong-match3
+# 萌宠消消乐
+
+马卡龙风格的萌系三消小游戏。在 8×8 棋盘上滑动或点选相邻小动物进行交换，三个相同即可消除。支持关卡模式与休闲模式，以及条纹、爱心炸弹、彩虹星星和组合技。
+
+本仓库是可独立部署的 **React + Vite + TypeScript** 网页应用，资源使用相对路径，可同时部署到 **Vercel** 根域名和 **GitHub Pages** 子路径。
+
+## 本地运行
+
+需要 Node.js 20 或更高版本。
+
+```bash
+npm install
+npm run dev
+```
+
+浏览器打开终端里提示的本地地址即可游玩。生产构建：
+
+```bash
+npm run build
+npm run preview
+```
+
+## 部署到 Vercel
+
+1. 将本仓库导入 [Vercel](https://vercel.com/)。
+2. Framework Preset 选择 **Vite**。
+3. Build Command 使用 `npm run build`，Output Directory 使用 `dist`。
+4. 部署完成后即可通过 Vercel 分配的域名访问。
+
+也可以在项目根目录执行：
+
+```bash
+npx vercel
+```
+
+## 部署到 GitHub Pages
+
+仓库已包含 `.github/workflows/deploy.yml`。推送到 `main` 分支后，GitHub Actions 会自动构建并发布到 GitHub Pages。
+
+首次使用时，请在仓库 **Settings → Pages** 中将 Source 设为 **GitHub Actions**。
+
+发布成功后，访问地址类似：
+
+```text
+https://<用户名>.github.io/mengchong-match3/
+```
+
+由于 `vite.config.ts` 中设置了 `base: "./"`，无论站点挂在根域名还是 `/mengchong-match3/` 子路径，脚本、样式和图标都能正确加载。
+
+## 玩法摘要
+
+- 滑动或点选相邻的两只小动物交换，三个相同即可消除。
+- 四个连成一线生成条纹小动物，可消除一整行或一整列。
+- L / T 形生成爱心炸弹，炸掉周围 3×3。
+- 五个连成一线生成彩虹星星，和任意小动物交换可清除该种类的全部。
+- 两只特殊小动物互换会触发组合技。
+- 右下角可开关音效；首次点击或触摸后会解锁浏览器音效。
