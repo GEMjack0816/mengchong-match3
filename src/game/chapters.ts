@@ -73,7 +73,7 @@ export function chapterOf(level: number): ChapterDef {
   return CHAPTERS.find((c) => level >= c.from && level <= c.to) ?? CHAPTERS[0];
 }
 
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a += 0x6d2b79f5;
@@ -219,8 +219,14 @@ export function allLevels(): LevelDef[] {
 }
 
 export const TUTORIALS: Record<number, { title: string; text: string }> = {
-  1: { title: "四连小技巧", text: "四个相同萌宠连成一线，会变成条纹小动物，能扫清一整行或一整列！" },
-  2: { title: "L / T 形爱心", text: "排出 L 形或 T 形，就会出现爱心炸弹，炸掉周围 3×3 的格子。" },
-  3: { title: "五连彩虹星", text: "五个连成一线会变成彩虹星星，和任意萌宠交换就能清除该种类的全部。" },
-  4: { title: "小动物大合作", text: "两个特殊方块相邻交换，会触发华丽的「小动物大合作！」组合技。" },
+  1: { title: "试试第一步", text: "沿箭头滑动或依次点两格。让 3 只相同萌宠连成一排，本关收集 12 只小兔。" },
+  2: { title: "四连条纹", text: "四只连成一排能合成条纹萌宠。消除它就能扫清一行或一列。" },
+  3: { title: "五连彩虹星", text: "五连合成彩虹星。和任意萌宠交换，就能收集棋盘上所有同类。" },
+  4: { title: "爱心炸弹", text: "排成 L 或 T 形能合成爱心炸弹。和条纹萌宠交换试试！" },
+  5: { title: "第一次破冰", text: "沿金色箭头交换两只萌宠。让三连穿过蓝色冰格，就能破冰！" },
+  12: { title: "双层冰登场", text: "标有 2 的冰格要消除两次。第一下敲薄，第二下才计入目标。" },
+  21: { title: "清理蜂蜜", text: "在蜂蜜格或它的上下左右消除，就能清理蜂蜜。" },
+  41: { title: "戳破气泡", text: "在气泡内或旁边消除，先戳破气泡，再收集里面的萌宠。" },
+  61: { title: "解开锁链", text: "被锁住的萌宠不能移动。用它连成三消就能开锁。" },
+  81: { title: "星光传送门", text: "出口有空位时，入口的萌宠会穿过传送门，留意它的新位置。" },
 };

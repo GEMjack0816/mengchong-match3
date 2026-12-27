@@ -1,23 +1,21 @@
 import type { ChapterDef } from "../game/types";
 
-export function ChapterScene({ chapter, full = false }: { chapter: ChapterDef; full?: boolean }) {
+export function ChapterScene({ chapter }: { chapter: ChapterDef }) {
   const id = chapter.id;
-  const h = full ? 900 : 180;
+  const h = 180;
   return (
-    <div className={"chapter-scene scene-" + id + (full ? " map-scene" : "")} data-testid={full ? "map-scene" : "chapter-scene"} aria-hidden>
-      {!full && (
-        <div className="scene-atmos" aria-hidden>
-          <span className="atmos-cloud c1" />
-          <span className="atmos-cloud c2" />
-          <span className="atmos-petal p1" />
-          <span className="atmos-petal p2" />
-          <span className="atmos-petal p3" />
-          <span className="atmos-spark s1" />
-          <span className="atmos-spark s2" />
-          <span className="atmos-fly f1" />
-        </div>
-      )}
-      <svg viewBox={"0 0 540 " + h} preserveAspectRatio={full ? "none" : "xMidYMid slice"}>
+    <div className={"chapter-scene scene-" + id} data-testid="chapter-scene" aria-hidden>
+      <div className="scene-atmos" aria-hidden>
+        <span className="atmos-cloud c1" />
+        <span className="atmos-cloud c2" />
+        <span className="atmos-petal p1" />
+        <span className="atmos-petal p2" />
+        <span className="atmos-petal p3" />
+        <span className="atmos-spark s1" />
+        <span className="atmos-spark s2" />
+        <span className="atmos-fly f1" />
+      </div>
+      <svg viewBox={"0 0 540 " + h} preserveAspectRatio="xMidYMid slice">
         {id === 1 && <FarmScene h={h} />}
         {id === 2 && <CloudScene h={h} />}
         {id === 3 && <ForestScene h={h} />}

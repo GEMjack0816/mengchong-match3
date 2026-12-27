@@ -137,7 +137,15 @@ export interface GoalView {
   total: number;
 }
 
+export interface ClearStreak {
+  hits: number;
+  points: number;
+}
+
 export interface Hud {
+  streak?: ClearStreak;
+  hintNote?: string;
+  notice?: string;
   level: number;
   score: number;
   moves: number;
@@ -174,7 +182,6 @@ export type SoundName =
   | "select"
   | "swap"
   | "invalid"
-  | "pop"
   | "special"
   | "coop"
   | "drop"
@@ -191,7 +198,6 @@ export type SoundName =
   | "portal"
   | "feed"
   | "unlock"
-  | "praise"
   | "hatch"
   | "cheer";
 
@@ -264,6 +270,9 @@ export interface BoardSnapshot {
   nextId: number;
   overlay: Overlay;
   phase: Phase;
+  pendingSwap?: [number, number];
+  combo?: number;
+  streak?: ClearStreak;
   skillCharge: number;
 }
 
@@ -307,6 +316,7 @@ export interface DailyState {
 
 export interface PendingClear {
   runId: string;
+  shard?: RarePetId | null;
   level: number;
   score: number;
   stars: number;
@@ -381,7 +391,7 @@ export interface IdleAnim {
 export const N = 8;
 export const LOGICAL = 400;
 export const CELL = LOGICAL / N;
-export const POP_MS = 340;
+export const POP_MS = 220;
 export const SAVE_VERSION = 6;
 export const SAVE_KEY = "mengchong-match3:save:v3";
 export const SHARD_NEED = 5;

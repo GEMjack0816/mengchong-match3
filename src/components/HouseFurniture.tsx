@@ -1,15 +1,14 @@
 import type { FurnitureId } from "../game/types";
 
-export function FurnitureArt({ id }: { id: FurnitureId | "sofa" | "bed" | "rug" | "window" }) {
-  if (id === "starCurtain" || id === "sofa") return <SofaArt />;
-  if (id === "creamBed" || id === "bed") return <BedArt />;
-  if (id === "strawberryRug" || id === "rug") return <RugArt />;
+export function FurnitureArt({ id }: { id: FurnitureId }) {
+  if (id === "starCurtain") return <SofaArt />;
+  if (id === "creamBed") return <BedArt />;
+  if (id === "strawberryRug") return <RugArt />;
   if (id === "cloudLamp") return <LampArt />;
   if (id === "dessertTable") return <TableArt />;
   if (id === "matchaPlant") return <PlantArt />;
   if (id === "honeyShelf") return <CartArt />;
-  if (id === "pawCushion") return <CatTreeArt />;
-  return <WindowArt />;
+  return <CatTreeArt />;
 }
 
 function SofaArt() {
@@ -124,52 +123,6 @@ function CatTreeArt() {
       <ellipse cx="35" cy="52" rx="18" ry="7" fill="#E8C9A0" />
       <rect x="18" y="70" width="34" height="10" rx="5" fill="#C9844A" />
       <circle cx="35" cy="26" r="4" fill="#FFB3CC" />
-    </svg>
-  );
-}
-
-function WindowArt() {
-  return (
-    <svg viewBox="0 0 92 74" aria-hidden>
-      <rect x="8" y="8" width="76" height="58" rx="10" fill="#D9F3FF" stroke="#FFF" strokeWidth="5" />
-      <path d="M46 10 V64" stroke="#FFF" strokeWidth="3" />
-      <path d="M10 36 H82" stroke="#FFF" strokeWidth="3" />
-    </svg>
-  );
-}
-
-export function CurtainArt() {
-  return (
-    <svg viewBox="0 0 92 78" aria-hidden>
-      <path d="M4 4 Q18 40 8 74 Q22 50 28 8 Z" fill="#FFD6E3" />
-      <path d="M88 4 Q74 40 84 74 Q70 50 64 8 Z" fill="#FFD6E3" />
-      <path d="M10 8 Q20 36 14 68" stroke="#F6A9C3" strokeWidth="2" fill="none" />
-      <path d="M82 8 Q72 36 78 68" stroke="#F6A9C3" strokeWidth="2" fill="none" />
-    </svg>
-  );
-}
-
-export function FrameArt() {
-  return (
-    <svg viewBox="0 0 86 54" aria-hidden>
-      <rect x="2" y="6" width="36" height="40" rx="4" fill="#FFF" stroke="#E8C9A0" strokeWidth="3" />
-      <circle cx="20" cy="24" r="8" fill="#FFD6E3" />
-      <ellipse cx="20" cy="34" rx="10" ry="6" fill="#FFE3C9" />
-      <rect x="46" y="10" width="36" height="34" rx="4" fill="#FFF" stroke="#C9A8FF" strokeWidth="3" />
-      <circle cx="64" cy="24" r="7" fill="#D3F2D0" />
-      <ellipse cx="64" cy="34" rx="9" ry="5" fill="#F1D6B8" />
-    </svg>
-  );
-}
-
-export function CornerPlantArt() {
-  return (
-    <svg viewBox="0 0 70 70" aria-hidden>
-      <path d="M18 48 L22 66 H40 L44 48 Z" fill="#E8A86A" />
-      <path d="M30 46 Q8 28 16 12 Q32 28 30 46" fill="#5EAE62" />
-      <path d="M32 46 Q54 24 50 10 Q34 28 32 46" fill="#7BC67A" />
-      <circle cx="52" cy="54" r="8" fill="#CDEBB8" />
-      <rect x="48" y="56" width="8" height="10" rx="2" fill="#E8A86A" />
     </svg>
   );
 }

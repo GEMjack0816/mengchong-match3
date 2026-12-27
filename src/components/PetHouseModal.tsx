@@ -11,6 +11,7 @@ import {
   ROOM_THEMES,
   addShard,
   applyPetXp,
+  companionSkill,
   evaluateRareUnlocks,
   feedForecast,
   furniturePosOf,
@@ -24,15 +25,18 @@ import type { AccessoryId, DayPeriod, ExpressionId, FurnitureId, PetAction, PetH
 import { FEED_XP, ITEM_META, ITEM_PRICES, PALETTES, SHARD_NEED, dayPeriodOf, growthLabel, growthStage } from "../game/types";
 import type { ItemId } from "../game/types";
 import { AnimalAvatar, RareAvatar } from "./AnimalAvatar";
-import { CornerPlantArt, CurtainArt, FrameArt, FurnitureArt } from "./HouseFurniture";
+import { FurnitureArt } from "./HouseFurniture";
+import { RoomArt } from "./RoomArt";
 import { CoinIcon, FishIcon, WalletAmount } from "./Icons";
+
+const SHARD_PRICES = { fish: 3, coins: 40 } as const;
 
 interface Props {
   house: PetHouseState;
   stars: number;
   onClose: () => void;
   onChange: (next: PetHouseState) => void;
-  onFeedSound: (t: number) => void;
+  onRoomSound: (action: PetAction | "feed" | "window", t: number) => void;
   onHatchSound: () => void;
 }
 
@@ -46,6 +50,18 @@ interface LivePet {
   hidden: boolean;
 }
 
+// Space out the cast in two staggered rows. Each pet walks near its own
+// spot, so a long stay in the room doesn't strand pets on top of each other.
+function homeSpot(id: number, extra: number): LivePet {
+  const total = 6 + extra;
+  const back = Math.ceil(total / 2);
+  const row = id < back ? 0 : 1;
+  const count = row ? total - back : back;
+  const k = row ? id - back : id;
+  const spacing = count === 3 ? 27 : 92 / count;
+  return { id, x: 50 + spacing * (k - (count - 1) / 2) + (row ? 2 : -2), y: row ? 85 : 66, pose: "idle", hidden: false };
+}
+
 const PERIODS: { id: DayPeriod; label: string }[] = [
   { id: "dawn", label: "清晨" },
   { id: "day", label: "白天" },
@@ -53,7 +69,7 @@ const PERIODS: { id: DayPeriod; label: string }[] = [
   { id: "night", label: "夜晚" },
 ];
 
-export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, onHatchSound }: Props) {
+export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, onHatchSound }: Props) {
   const [tab, setTab] = useState<"pets" | "shop" | "book">("pets");
   const [selected, setSelected] = useState(0);
   const [bubble, setBubble] = useState("");
@@ -63,18 +79,19 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
   const [hatching, setHatching] = useState<RarePetId | null>(null);
   const [period, setPeriod] = useState<DayPeriod>(dayPeriodOf());
   const [followClock, setFollowClock] = useState(true);
-  const [zzz, setZzz] = useState(false);
-  const [hearts, setHearts] = useState(false);
   const [shot, setShot] = useState("");
-  const [lives, setLives] = useState<LivePet[]>(() =>
-    house.pets.map((_, i) => ({ id: i, x: 18 + i * 12, y: 68 + (i % 2) * 8, pose: "idle", hidden: false })),
-  );
+  const extra = house.rarePets.length;
+  const [lives, setLives] = useState<LivePet[]>(() => house.pets.map((_, i) => homeSpot(i, extra)));
+  const [windowSpark, setWindowSpark] = useState(0);
+  const [reaction, setReaction] = useState(0);
+  const featured = lives[selected];
   const sceneRef = useRef<HTMLDivElement | null>(null);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const houseRef = useRef(house);
   houseRef.current = house;
   const draggingRef = useRef<FurnitureId | null>(null);
   const pet = house.pets[selected];
+  const skill = companionSkill(selected, pet.level);
   const progress = xpToNext(pet.level, pet.xp);
   const line = PET_LINES[selected][Math.min(PET_LINES[selected].length - 1, pet.level - 1)];
   const stage = growthStage(pet.level);
@@ -89,47 +106,52 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
   }, [followClock]);
 
   useEffect(() => {
+    if (!bubble) return;
+    const timer = window.setTimeout(() => setBubble(""), 2250);
+    return () => window.clearTimeout(timer);
+  }, [bubble, reaction]);
+
+  useEffect(() => {
+    if (mood === "idle") return;
+    const timer = window.setTimeout(() => {
+      setMood("idle");
+      setLives(prev => prev.map(p => homeSpot(p.id, extra)));
+    }, 2300);
+    return () => window.clearTimeout(timer);
+  }, [reaction, mood, extra]);
+
+  useEffect(() => {
+    if (mood !== "idle" || tab === "shop" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const id = window.setInterval(() => {
-      setLives((prev) => {
-        const next = prev.map((p) => {
-          if (p.hidden) return p;
-          const roll = Math.random();
-          if (roll > 0.88) return { ...p, pose: "stretch" as Pose };
-          if (roll > 0.78) return { ...p, pose: "rest" as Pose };
-          if (roll > 0.7) return { ...p, pose: "roll" as Pose };
-          const nx = Math.max(10, Math.min(88, p.x + (Math.random() - 0.5) * 16));
-          const ny = Math.max(52, Math.min(86, p.y + (Math.random() - 0.5) * 10));
-          return { ...p, x: nx, y: ny, pose: "walk" as Pose, hidden: false };
-        });
-        if (Math.random() > 0.55 && next.length >= 2) {
-          const a = Math.floor(Math.random() * next.length);
-          let b = Math.floor(Math.random() * next.length);
-          if (b === a) b = (a + 1) % next.length;
-          const social = Math.random();
-          if (social > 0.66) {
-            next[a] = { ...next[a], pose: "chase", x: next[b].x - 8, y: next[b].y };
-            next[b] = { ...next[b], pose: "chase" };
-            setHearts(false);
-            setZzz(false);
-          } else if (social > 0.33) {
-            const mx = (next[a].x + next[b].x) / 2;
-            const my = (next[a].y + next[b].y) / 2;
-            next[a] = { ...next[a], x: mx - 5, y: my, pose: "nuzzle" };
-            next[b] = { ...next[b], x: mx + 5, y: my, pose: "nuzzle" };
-            setHearts(true);
-            setZzz(false);
-          } else {
-            next[a] = { ...next[a], x: 42, y: 74, pose: "sleep" };
-            next[b] = { ...next[b], x: 52, y: 74, pose: "sleep" };
-            setZzz(true);
-            setHearts(false);
-          }
+      const n = Math.floor(Math.random() * 6);
+      const pose = (["walk", "stretch", "rest", "roll", "nuzzle"] as const)[Math.floor(Math.random() * 5)];
+      const shift = Math.random() > .5 ? 1 : -1;
+      setLives(prev => prev.map(p => {
+        const spot = homeSpot(p.id, extra);
+        if (p.id === n) return { ...spot, x: spot.x + shift * (extra ? 2 : 5), pose };
+        if (pose === "nuzzle" && p.id === n + shift && p.id < 6 && spot.y === homeSpot(n, extra).y) {
+          return { ...spot, x: spot.x - shift * 3, pose };
         }
-        return next;
-      });
-    }, 1800);
+        return spot;
+      }));
+    }, 2700);
     return () => window.clearInterval(id);
-  }, []);
+  }, [mood, extra, tab]);
+
+  const reactToPet = (i: number, action: PetAction, place?: "bed" | "sofa" | "feed") => {
+    onRoomSound(place === "feed" ? "feed" : action, i);
+    setSelected(i);
+    setMood(action);
+    setReaction(v => v + 1);
+    setLives(prev => prev.map(p => {
+      const spot = homeSpot(p.id, extra);
+      if (action === "chase") return { ...spot, pose: "chase" };
+      if (i !== p.id) return spot;
+      if (place === "sofa") return { ...spot, x: 33, y: 46, pose: "rest" };
+      if (place === "bed") return { ...spot, x: 79, y: 55, pose: "sleep", hidden: true };
+      return { ...spot, pose: action === "sleep" ? "sleep" : action === "cute" ? "roll" : "stretch" };
+    }));
+  };
 
   const feed = (): void => {
     if (house.fish <= 0) {
@@ -139,8 +161,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
     const pets = house.pets.map((p, i) => (i === selected ? applyPetXp(p, FEED_XP).pet : p));
     const next = { ...house, fish: house.fish - 1, pets, rarePets: evaluateRareUnlocks({ ...house, pets }, stars) };
     onChange(next);
-    onFeedSound(selected);
-    setMood("pet");
+    reactToPet(selected, "pet", "feed");
     setBubble("啊呜～亲密度上升啦！");
   };
 
@@ -209,19 +230,11 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
     onChange({ ...house, coins: house.coins - 800, rarePets: [...house.rarePets, id] });
   };
 
-  const buyShard = (id: RarePetId): void => {
+  const buyShard = (id: RarePetId, currency: keyof typeof SHARD_PRICES): void => {
     if (house.rarePets.includes(id) || house.eggs.includes(id)) return;
-    if (house.coins < 40 && house.fish < 3) return;
-    const useFish = house.fish >= 3;
-    const next = addShard(
-      {
-        ...house,
-        fish: useFish ? house.fish - 3 : house.fish,
-        coins: useFish ? house.coins : house.coins - 40,
-      },
-      id,
-      1,
-    );
+    const price = SHARD_PRICES[currency];
+    if (house[currency] < price) return;
+    const next = addShard({ ...house, [currency]: house[currency] - price }, id, 1);
     onChange(next);
     setBubble("获得 1 枚" + (RARE_PETS.find((r) => r.id === id)?.name ?? "") + "碎片！");
   };
@@ -242,40 +255,14 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
   };
 
   const tapPet = (i: number): void => {
-    setSelected(i);
-    setMood("idle");
+    reactToPet(i, "pet");
     setBubble(PET_LINES[i][Math.min(4, house.pets[i].level - 1)]);
-    onFeedSound(i);
-    setLives((prev) => {
-      const other = prev.find((p) => p.id !== i);
-      if (!other) return prev;
-      return prev.map((p) => {
-        if (p.id === i) return { ...p, pose: "nuzzle", x: other.x - 6 };
-        if (p.id === other.id) return { ...p, pose: "nuzzle" };
-        return p;
-      });
-    });
-    setHearts(true);
   };
 
   const act = (action: PetAction): void => {
-    setMood(action);
+    reactToPet(selected, action);
     const lines = ACTION_LINES[action];
     setBubble(lines[Math.floor(Math.random() * lines.length)]);
-    onFeedSound(selected);
-    if (action === "sleep") {
-      setZzz(true);
-      setLives((prev) => prev.map((p) => (p.id === selected ? { ...p, pose: "sleep" } : p)));
-    }
-    if (action === "chase") {
-      setLives((prev) => prev.map((p) => ({ ...p, pose: "chase", hidden: false })));
-    }
-    if (action === "cute") {
-      setLives((prev) => prev.map((p) => (p.id === selected ? { ...p, pose: "roll" } : p)));
-    }
-    if (action === "pet") {
-      setLives((prev) => prev.map((p) => (p.id === selected ? { ...p, pose: "stretch" } : p)));
-    }
   };
 
   const setTheme = (id: RoomThemeId): void => {
@@ -306,26 +293,19 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
 
   const interact = (kind: string): void => {
     if (kind === "window") {
-      setBubble(period === "night" ? "窗外星星一闪一闪～" : "窗外云朵慢慢飘过～");
+      setWindowSpark(n => n + 1);
+      onRoomSound("window", selected);
+      setBubble(period === "night" ? "快看，一颗流星！" : "窗边飘来了几片花瓣～");
       return;
     }
     if (kind === "sofa") {
-      setSelected(1);
-      setMood("sleep");
-      setLives((prev) => prev.map((p) => (p.id === 1 ? { ...p, x: 30, y: 56, pose: "rest", hidden: false } : p)));
+      reactToPet(1, "sleep", "sofa");
       setBubble("小猫跳上软软的坐垫蜷成一团～");
       return;
     }
     if (kind === "bed") {
-      setSelected(0);
-      setMood("sleep");
-      setZzz(true);
-      setLives((prev) => prev.map((p) => (p.id === 0 ? { ...p, x: 16, y: 76, pose: "sleep", hidden: true } : p)));
+      reactToPet(0, "sleep", "bed");
       setBubble("小兔钻进暖暖的小窝，只露出长耳朵～");
-      window.setTimeout(() => {
-        setLives((prev) => prev.map((p) => (p.id === 0 ? { ...p, hidden: false, pose: "idle" } : p)));
-        setZzz(false);
-      }, 2200);
       return;
     }
     if (kind === "toy") {
@@ -387,7 +367,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
     const scene = sceneRef.current;
     if (!scene) return;
     try {
-      const url = await captureHousePng(scene, { theme: house.roomTheme, period });
+      const url = await captureHousePng(scene);
       setShot(url);
       downloadPng(url, "mengchong-house.png");
       (window as unknown as { __MC_LAST_SHOT?: string }).__MC_LAST_SHOT = url;
@@ -412,7 +392,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
 
   return (
     <div style={overlay} role="dialog" aria-label="萌宠小屋" data-testid="pet-house">
-      <div className="house-sheet">
+      <div className="house-sheet pet-home" style={{ "--room-tone": roomLookOf(house.roomTheme).accent } as CSSProperties}>
         <div className="house-head">
           <div>
             <div className="house-title">萌宠小屋</div>
@@ -437,46 +417,29 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
               type="button"
               className={"chip" + (house.roomTheme === t.id ? " on" : "")}
               onClick={() => setTheme(t.id)}
+              aria-label={t.name} aria-pressed={house.roomTheme === t.id}
               data-testid={"theme-" + t.id}
             >
-              {t.icon} {t.name}
+              <i style={{ background: t.accent }} />{t.name}
             </button>
           ))}
         </div>
 
         <div
           ref={sceneRef}
-          className={"house-scene room25 theme-" + house.roomTheme + " period-" + period + (mood === "chase" ? " chasing" : "")}
+          className={"house-scene room25 theme-" + house.roomTheme + " period-" + period + (mood === "chase" ? " chasing" : "") + (tab === "shop" ? " arranging" : "")}
           data-testid="pet-house-scene"
           data-period={period}
           data-theme={house.roomTheme}
           style={{ background: roomLookOf(house.roomTheme).wallCss }}
         >
-          <div className="wallpaper" />
-          <div className="room-wall" />
-          <div className="room-floor" />
-          <div className="room-light" data-testid="room-light" />
-          <div className="wall-frames">
-            <FrameArt />
-          </div>
-          <div className="room-plants" data-testid="corner-plant">
-            <CornerPlantArt />
-          </div>
-          <div className="room-curtains">
-            <CurtainArt />
-          </div>
+          <RoomArt theme={house.roomTheme} period={period}/>
           <button type="button" className="room-window" data-testid="room-window" onClick={() => interact("window")} aria-label="窗户">
-            <FurnitureArt id="window" />
+            {windowSpark > 0 && <i key={windowSpark} className="window-spark"/>}
           </button>
-          <button type="button" className="room-sofa" data-testid="room-sofa" onClick={() => interact("sofa")} aria-label="沙发">
-            <FurnitureArt id="sofa" />
-          </button>
-          <button type="button" className="room-bed" data-testid="room-bed" onClick={() => interact("bed")} aria-label="宠物窝">
-            <FurnitureArt id="bed" />
-          </button>
-          <button type="button" className="room-rug" data-testid="room-rug" onClick={() => interact("toy")} aria-label="地毯">
-            <FurnitureArt id="rug" />
-          </button>
+          <button type="button" className="room-sofa" data-testid="room-sofa" onClick={() => interact("sofa")} aria-label="沙发"/>
+          <button type="button" className="room-bed" data-testid="room-bed" onClick={() => interact("bed")} aria-label="宠物窝"/>
+          <button type="button" className="room-rug" data-testid="room-rug" onClick={() => interact("toy")} aria-label="地毯"/>
           <button
             type="button"
             className="period-chip"
@@ -484,7 +447,11 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
             onClick={() => {
               const idx = PERIODS.findIndex((p) => p.id === period);
               const next = PERIODS[(idx + 1) % PERIODS.length];
-              setFollowClock(false);
+              if (!followClock && next.id === dayPeriodOf()) {
+                setFollowClock(true);
+              } else {
+                setFollowClock(false);
+              }
               setPeriod(next.id);
             }}
           >
@@ -529,6 +496,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
                   lp.pose
                 }
                 style={{ left: lp.x + "%", top: lp.y + "%" }}
+                aria-label={PALETTES[lp.id].name} aria-pressed={selected === lp.id}
                 onClick={() => tapPet(lp.id)}
                 data-testid={"live-pet-" + lp.id}
                 data-pose={lp.pose}
@@ -548,24 +516,22 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
               key={id}
               type="button"
               className="live-pet rare"
-              style={{ left: 70 + (i % 2) * 10 + "%", top: 62 + i * 6 + "%" }}
+              aria-label={RARE_PETS.find(r => r.id === id)?.name}
+              style={{ left: homeSpot(6 + i, extra).x + "%", top: homeSpot(6 + i, extra).y + "%" }}
               onClick={() => {
                 setBubble(RARE_PETS.find((r) => r.id === id)?.desc ?? "稀有萌宠来陪你啦");
-                onFeedSound(1);
+                onRoomSound("pet", { sakuraFold: 1, starUnicorn: 0, honeyPudding: 2, auroraFox: 5 }[id]);
               }}
             >
               <RareAvatar id={id} size={42} />
             </button>
           ))}
           {mood === "chase" && <div className="chase-toy" aria-hidden />}
-          {zzz && (
-            <div className="zzz-float social-zzz" data-testid="social-zzz">
-              Zzz
-            </div>
-          )}
-          {hearts && (
-            <div className="heart-pop" data-testid="social-hearts" style={{ left: "46%", top: "58%" }}>
-              ♥ ♥
+          {featured && (mood === "sleep" || mood === "pet" || mood === "cute") && (
+            <div key={reaction} className={mood === "sleep" ? "zzz-float social-zzz" : "heart-pop"}
+              data-testid={mood === "sleep" ? "social-zzz" : "social-hearts"}
+              style={{left: featured.x + "%", top: featured.y + "%"}}>
+              {mood === "sleep" ? "Zzz" : "♥ ♥"}
             </div>
           )}
           {bubble && <div className="house-bubble">{bubble}</div>}
@@ -579,7 +545,12 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
               </button>
             </div>
           )}
-          {shot && <img className="shot-preview" src={shot} alt="小屋合影预览" data-testid="house-shot-preview" />}
+          {shot && (
+            <button type="button" className="shot-preview" onClick={() => setShot("")} aria-label="收起合影预览">
+              <img src={shot} alt="小屋合影预览" data-testid="house-shot-preview" />
+              <span aria-hidden>×</span>
+            </button>
+          )}
           {hatching && (
             <div className="hatch-overlay" data-testid="hatch-anim">
               <div className="hatch-egg">🥚</div>
@@ -619,17 +590,23 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
         </div>
 
         {tab === "pets" && (
-          <div className="house-panel">
+          <div className="house-panel pet-profile">
             <div className="house-pet-name">
-              {PALETTES[selected].name} · Lv.{pet.level} · {growthLabel(stage)}
+              <AnimalAvatar t={selected} level={pet.level} size={30} accessory={pet.worn}/>
+              <b>{PALETTES[selected].name}</b>
+              <span>Lv.{pet.level} · {growthLabel(stage)}</span>
             </div>
             <div className="xp-bar">
               <div style={{ width: `${Math.min(100, (progress.cur / progress.need) * 100)}%` }} />
             </div>
             <div className="muted">{line}</div>
+            <div className="skill-note" data-testid="skill-preview">
+              <span><b>陪玩技能 · {skill.name}</b>{skill.description}</span>
+            </div>
             <div className="feed-forecast" data-testid="feed-forecast">
               {forecast}
             </div>
+            <div className="care-row">
             <button type="button" className="primary-btn" onClick={feed} data-testid="feed-pet">
               <FishIcon size={16} /> 投喂小鱼干
             </button>
@@ -641,6 +618,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
             >
               {house.companionPet === selected ? "正在陪玩闯关" : "设为陪玩萌宠"}
             </button>
+            </div>
             <div className="chip-row">
               {wearables.map((id) => {
                 const locked = !isOutfitUnlocked(house, selected, id);
@@ -731,9 +709,18 @@ export function PetHouseModal({ house, stars, onClose, onChange, onFeedSound, on
                   <div className="shop-name">{r.name}</div>
                   <div className="muted">{owned ? r.desc : egg ? "碎片已集齐，点击孵化！" : shards + "/" + SHARD_NEED + " 碎片"}</div>
                   {!owned && !egg && (
-                    <button type="button" className="chip" onClick={() => buyShard(r.id)} data-testid={"buy-shard-" + r.id}>
-                      兑换碎片
-                    </button>
+                    <div className="shard-options">
+                      <span>任选一种兑换 1 枚</span>
+                      {(["fish", "coins"] as const).map((currency) => (
+                        <button key={currency} type="button" className="chip"
+                          aria-label={"用 " + SHARD_PRICES[currency] + (currency === "fish" ? " 条小鱼干" : " 枚金币") + "兑换 1 枚" + r.name + "碎片"}
+                          disabled={house[currency] < SHARD_PRICES[currency]}
+                          onClick={() => buyShard(r.id, currency)} data-testid={"buy-shard-" + r.id + "-" + currency}>
+                          {currency === "fish" ? <FishIcon size={17} /> : <CoinIcon size={17} />}
+                          {SHARD_PRICES[currency]}
+                        </button>
+                      ))}
+                    </div>
                   )}
                   {egg && (
                     <button type="button" className="chip on" onClick={() => hatch(r.id)} data-testid={"hatch-" + r.id}>

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-const ARTIFACTS = "/opt/cursor/artifacts";
+const ARTIFACTS = path.resolve("test-results", "artifacts");
 
 async function boot(page: Page, viewport: { width: number; height: number }) {
   const errors: string[] = [];

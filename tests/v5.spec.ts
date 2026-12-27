@@ -99,7 +99,8 @@ test.describe("V5 bug locks and gameplay", () => {
     await page.evaluate(() => {
       (window as unknown as { __MC: { swapHint: () => void } }).__MC.swapHint();
     });
-    await page.waitForTimeout(900);
+    await expect(page.getByTestId("board-wrap")).toHaveAttribute("data-phase", "idle", { timeout: 10000 });
+    await expect(page.getByTestId("score-value")).not.toHaveText("0");
     const score = await page.getByTestId("score-value").innerText();
     await page.getByTestId("restart-btn").click();
     await expect(page.getByTestId("restart-confirm")).toBeVisible();

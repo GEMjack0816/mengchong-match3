@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-const ARTIFACTS = "/opt/cursor/artifacts";
+const ARTIFACTS = path.resolve("test-results", "artifacts");
 
 async function boot(page: Page, viewport: { width: number; height: number }) {
   const errors: string[] = [];
@@ -197,15 +197,12 @@ test.describe("V7 P0 and P1 locks", () => {
     await page.waitForTimeout(80);
     const hint = await page.evaluate(() => (window as unknown as { __MC: { getHint: () => [number, number] | null } }).__MC.getHint());
     expect(hint).toBeTruthy();
-    const hitsGoal = await page.evaluate(
-      ({ pair, iceCells }) => {
-        const iceSet = new Set(iceCells.map((c) => c.r * 8 + c.c));
-        return pair!.some((cell) => iceSet.has(cell) || iceCells.some((ice) => Math.abs(Math.floor(cell / 8) - ice.r) + Math.abs((cell % 8) - ice.c) <= 1));
-      },
-      { pair: hint, iceCells: ice },
-    );
-    expect(hitsGoal || hint).toBeTruthy();
     await saveShot(page, "v7-level5-ice-skill-stars.png");
+    const board = (await page.getByTestId("board").boundingBox())!;
+    for (const cell of hint!) {
+      await page.mouse.click(board.x + ((cell % 8) + 0.5) * board.width / 8, board.y + (Math.floor(cell / 8) + 0.5) * board.height / 8);
+    }
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __MC: { getHud: () => { moves: number } } }).__MC.getHud().moves)).toBe(2);
     expect(errors, errors.join("\n")).toEqual([]);
   });
 

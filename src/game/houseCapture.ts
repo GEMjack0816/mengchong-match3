@@ -1,6 +1,3 @@
-import { paintRoomBackdrop, paintRoomWindow, periodLookOf } from "./roomLook";
-import type { DayPeriod, RoomThemeId } from "./types";
-
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -45,36 +42,64 @@ async function drawNodeSvgs(
   }
 }
 
-export interface CaptureHouseOpts {
-  theme: RoomThemeId;
-  period: DayPeriod;
+// Capture the cast before awaiting any images. The pets keep moving in the room.
+function portraitSprites(scene: HTMLElement) {
+  return Array.from(scene.querySelectorAll<SVGSVGElement>(".live-pet svg"), (svg) => {
+    const copy = svg.cloneNode(true) as SVGSVGElement;
+    copy.style.removeProperty("transform");
+    copy.style.width = copy.style.height = "192px";
+    return { image: svgToImage(copy), stage: svg.dataset.stage };
+  });
 }
 
-export async function captureHousePng(scene: HTMLElement, opts: CaptureHouseOpts): Promise<string> {
+async function drawPortrait(ctx: CanvasRenderingContext2D, rect: DOMRect, pets: ReturnType<typeof portraitSprites>) {
+  const rows = pets.length > 4 ? [pets.slice(0, Math.ceil(pets.length / 2)), pets.slice(Math.ceil(pets.length / 2))] : [pets];
+  if (!pets.length) throw new Error("empty portrait");
+  const size = Math.min(rect.height * 0.24, rect.width * 0.88 / rows[0].length);
+  for (const [rowIndex, row] of rows.entries()) {
+    const back = rowIndex === 0 && rows.length > 1;
+    const gap = Math.min(size * 1.26, rect.width * 0.90 / row.length);
+    for (const [index, pet] of row.entries()) {
+      const img = await pet.image;
+      if (!img) throw new Error("pet portrait");
+      const offset = index - (row.length - 1) / 2;
+      const cx = rect.width / 2 + gap * offset;
+      const floor = rect.height * (back ? 0.73 : 0.945) - Math.abs(offset) * size * 0.045;
+      const side = size * (back ? 0.94 : 1) * (pet.stage === "baby" ? 0.94 : 1);
+      // Regular pet SVGs already include a shadow.
+      if (!pet.stage) {
+        ctx.fillStyle = "rgba(95, 55, 56, 0.16)";
+        ctx.beginPath();
+        ctx.ellipse(cx, floor - side * 0.10, side * 0.32, side * 0.075, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.drawImage(img, cx - side / 2, floor - side, side, side);
+    }
+  }
+}
+
+export async function captureHousePng(scene: HTMLElement): Promise<string> {
   const rect = scene.getBoundingClientRect();
-  const scale = 2;
+  const pets = portraitSprites(scene);
+  const scale = Math.max(2, 1080 / Math.max(1, rect.width));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(rect.width * scale));
   canvas.height = Math.max(1, Math.round(rect.height * scale));
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas");
   ctx.scale(scale, scale);
-  paintRoomBackdrop(ctx, rect.width, rect.height, opts.theme, opts.period);
+  const illustration = scene.querySelector<SVGSVGElement>(".room-art");
+  const background = illustration && await svgToImage(illustration);
+  if (!background) throw new Error("room illustration");
+  ctx.drawImage(background, 0, 0, rect.width, rect.height);
 
-  const nodes = Array.from(
-    scene.querySelectorAll<HTMLElement>(".furn-drag, .live-pet, .room-sofa, .room-bed, .room-rug, .room-plants, .wall-frames"),
-  );
+  const nodes = Array.from(scene.querySelectorAll<HTMLElement>(".furn-drag"));
   nodes.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
   for (const node of nodes) {
-    await drawNodeSvgs(ctx, node, rect, node.classList.contains("furn-drag") || node.classList.contains("room-sofa") || node.classList.contains("room-bed"));
+    await drawNodeSvgs(ctx, node, rect, true);
   }
 
-  if (opts.period === "night" || opts.period === "dusk") {
-    const look = periodLookOf(opts.period);
-    ctx.fillStyle = look.overlay;
-    ctx.fillRect(0, 0, rect.width, rect.height);
-  }
-  paintRoomWindow(ctx, rect.width, opts.theme, opts.period);
+  await drawPortrait(ctx, rect, pets);
   return canvas.toDataURL("image/png");
 }
 

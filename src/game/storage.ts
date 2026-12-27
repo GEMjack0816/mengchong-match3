@@ -238,6 +238,7 @@ function sanitizePending(raw: unknown): PendingClear | null {
   const runId = typeof o.runId === "string" && o.runId ? o.runId : "legacy-" + level;
   return {
     runId,
+    shard: RARE_IDS.includes(o.shard as RarePetId) ? o.shard as RarePetId : null,
     level,
     score: Math.max(0, Math.floor(asNumber(o.score, 0))),
     stars: Math.max(1, Math.min(3, Math.floor(asNumber(o.stars, 1)))),

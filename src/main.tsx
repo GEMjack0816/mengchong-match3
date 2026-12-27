@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import AnimalMatchGame from "./AnimalMatchGame";
 import "./index.css";
+import "./victory.css";
+import "./house.css";
 
 const root = document.getElementById("root");
 if (!root) {

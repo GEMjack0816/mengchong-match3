@@ -1,4 +1,5 @@
 import type { SoundName } from "./types";
+import { mulberry32 } from "./chapters";
 import { rand } from "./types";
 
 type ToneOpts = {
@@ -20,7 +21,21 @@ type ToneOpts = {
 
 export class Sfx {
   ctx: AudioContext | null = null;
-  muted = false;
+  private silent = false;
+  private lastAccent = new Map<SoundName, number>();
+
+  get muted() { return this.silent; }
+  set muted(value: boolean) {
+    this.silent = value;
+    if (!this.ctx || !this.master) return;
+    // Fade scheduled tails too. Checking the flag alone only blocks new notes.
+    const t = this.ctx.currentTime;
+    const gain = this.master.gain;
+    gain.cancelScheduledValues(t);
+    gain.setValueAtTime(gain.value, t);
+    gain.linearRampToValueAtTime(value ? 0 : 1.18, t + .012);
+  }
+
   master: GainNode | null = null;
   noiseBuf: AudioBuffer | null = null;
   lastCry = -10;
@@ -43,7 +58,7 @@ export class Sfx {
       try {
         // gentle master bus: soft low-pass keeps everything round and never harsh
         const master = ctx.createGain();
-        master.gain.value = 0.9;
+        master.gain.value = this.muted ? 0 : 1.18;
         const lp = ctx.createBiquadFilter();
         lp.type = "lowpass";
         lp.frequency.value = 6200;
@@ -146,7 +161,8 @@ export class Sfx {
         const len = Math.floor(ctx.sampleRate * 1.2);
         const buf = ctx.createBuffer(1, len, ctx.sampleRate);
         const d = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        const random = mulberry32(8147);
+        for (let i = 0; i < len; i++) d[i] = random() * 2 - 1;
         this.noiseBuf = buf;
       }
       const t0 = ctx.currentTime + at;
@@ -359,13 +375,12 @@ export class Sfx {
   }
 
   /** Play one cute voice for the main animal of a clear; throttled so voices never pile up. */
-  cry(t: number): void {
+  cry(t: number, at = .03): void {
     const ctx = this.ctx;
     if (!ctx || this.muted) return;
     const now = ctx.currentTime;
     if (now - this.lastCry < 0.35) return;
     this.lastCry = now;
-    const at = 0.03;
     switch (t) {
       case 0:
         this.bunny(at);
@@ -391,34 +406,85 @@ export class Sfx {
     }
   }
 
-  /** Special-piece activation sounds, lightly throttled. */
+  // A short, centered low impact, then a rounded pop and spatial glass rim.
+  // Number of audio voices stays bounded even on a board-wide clear.
+  clear(hit: number, count: number, x: number, animal: number) {
+    const ctx = this.ctx, out = this.out();
+    if (!ctx || !out || this.muted) return;
+    const power = Math.min(1, Math.max(0, (count - 3) / 10));
+    const pitch = [392, 494, 587, 659, 784, 880, 988, 1175][Math.min(hit, 8) - 1];
+    const special = ctx.currentTime - this.lastFx < .10;
+    const gain = special ? .52 : 1;
+    let dest = out;
+    if (ctx.createStereoPanner) {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = Math.min(.46, Math.max(-.46, x - .5));
+      panner.connect(out);
+      dest = panner;
+    }
+    this.tone({ f: 235 - 30 * power, to: 91, dur: .12 + .12 * power, vol: (.09 + power * .075) * gain, attack: .004 });
+    this.noise(0, .045, .06 * gain, 2200, 800);
+    this.tone({ f: pitch * .74, mid: pitch * 1.22, to: pitch, dur: .145, attack: .007, vol: .123 * gain, dest });
+    this.tone({ f: pitch * 2.02, to: pitch * 2, dur: .14, at: .019, attack: .004, vol: .033 * gain, dest });
+    if (hit >= 2 || power >= .3) this.tone({ f: pitch * 1.5, at: .067, dur: .28, vol: .058 * gain, dest });
+    if (hit >= 4) {
+      this.tone({ f: pitch / 2, at: .055, dur: .33, vol: .076, type: "triangle", dest });
+      this.chime(pitch * 2, .108, .033);
+    }
+    if (hit >= 7) {
+      this.noise(.04, .25, .035, 950, 4600);
+      this.chime(pitch * 2.5, .17, .024);
+    }
+    if (hit === 1 && !special && animal >= 0 && ctx.currentTime - this.lastCry > 1.65) this.cry(animal, .125);
+  }
+
   fx(kind: "stripe" | "heart" | "rainbow"): void {
     const ctx = this.ctx;
-    if (!ctx || this.muted) return;
-    const now = ctx.currentTime;
-    if (now - this.lastFx < 0.12) return;
-    this.lastFx = now;
+    if (!ctx || this.muted || ctx.currentTime - this.lastFx < .12) return;
+    this.lastFx = ctx.currentTime;
     if (kind === "stripe") {
-      // sweet "嗖叮" swoosh + ding
-      this.noise(0, 0.36, 0.05, 900, 3800, "bandpass", 1.4);
-      this.tone({ f: 700, to: 1800, dur: 0.28, type: "sine", vol: 0.06, attack: 0.03 });
-      this.musicBox(1568, 0.16, 0.08, 0.56);
+      this.noise(0, .26, .12, 580, 4100, "bandpass", .85);
+      this.tone({ f: 440, to: 1480, dur: .24, vol: .087, attack: .052 });
+      this.chime(1568, .17, .046);
     } else if (kind === "heart") {
-      // fluffy "嘭噗~" + cute ding-dong
-      this.tone({ f: 260, to: 120, dur: 0.32, type: "sine", vol: 0.18, attack: 0.014, lp: 1200 });
-      this.bubble(520, 0.08, 0.1);
-      this.musicBox(1318.5, 0.14, 0.08, 0.56);
-      this.musicBox(1046.5, 0.32, 0.08, 0.68);
+      this.tone({ f: 295, to: 77, dur: .34, vol: .2, attack: .01 });
+      this.noise(0, .21, .13, 980, 185, "lowpass");
+      this.bubble(468, .078, .13);
+      this.bubble(694, .155, .078);
     } else {
-      // dreamy music-box arpeggio + stardust chimes
-      [1046.5, 1318.5, 1568, 2093, 2637].forEach((f, i) => this.musicBox(f, i * 0.07, 0.07, 0.68));
-      [3136, 2637, 3520, 4186].forEach((f, i) => this.chime(f, 0.24 + i * 0.08, 0.03));
+      this.noise(0, .34, .055, 600, 4200);
+      this.tone({ f: 395, to: 1570, dur: .34, vol: .075, attack: .035 });
+      [784, 1175, 1568, 1976].forEach((f, i) => this.chime(f, .076 * i, .066 - i * .008));
+    }
+  }
+
+  room(action: "sleep" | "chase" | "window" | "feed" | "pet" | "cute", pet: number) {
+    if (!this.ctx || this.muted) return;
+    if (action === "sleep") {
+      this.noise(0, .34, .065, 1400, 420);
+      this.tone({ f: 320, to: 178, dur: .37, vol: .077, attack: .07 });
+    } else if (action === "window") {
+      this.noise(0, .35, .043, 650, 2640);
+      this.chime(1568, .015, .055);
+      this.chime(2349, .14, .03);
+    } else if (action === "chase") {
+      for (let i = 0; i < 4; i++) this.bubble(i % 2 ? 580 : 400, .095 * i, .075);
+    } else {
+      if (action === "feed") this.play("feed");
+      if (action === "cute") this.bubble(740, .02, .08);
+      this.cry(pet, action === "feed" ? .12 : .025);
     }
   }
 
   play(name: SoundName, combo = 1): void {
     if (!this.ctx || this.muted) return;
-    // C major pentatonic, climbing with combos
+    // One crack per material per wave, regardless of how many cells broke.
+    if (name === "ice" || name === "chain" || name === "honey" || name === "portal" ||
+        name === "bubble" || name === "special" || name === "collect") {
+      const now = this.ctx.currentTime;
+      if (now - (this.lastAccent.get(name) ?? -1) < .115) return;
+      this.lastAccent.set(name, now);
+    }
     const penta = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98, 1760.0, 2093.0, 2349.32];
     switch (name) {
       case "select":
@@ -434,41 +500,28 @@ export class Sfx {
         this.tone({ f: 420, to: 380, dur: 0.13, type: "sine", vol: 0.09, attack: 0.02, lp: 1600, vib: 10, vibRate: 9 });
         this.tone({ f: 350, to: 310, at: 0.12, dur: 0.17, type: "sine", vol: 0.08, attack: 0.02, lp: 1400, vib: 10, vibRate: 9 });
         break;
-      case "pop": {
-        const idx = Math.min(penta.length - 1, Math.max(0, combo - 1) + 1);
-        const f = penta[idx];
-        this.bubble(Math.min(900, f * 0.8), 0, 0.11);
-        this.musicBox(f, 0.04, 0.085, 0.58);
-        if (combo >= 3) this.musicBox(penta[Math.min(penta.length - 1, idx + 2)], 0.11, 0.05, 0.52);
-        if (combo >= 4) {
-          [2637, 3136, 3520].forEach((c, i) => this.chime(c, 0.14 + i * 0.07, 0.03));
-        }
-        if (combo >= 6) {
-          [4186, 3520, 4699].forEach((c, i) => this.chime(c, 0.32 + i * 0.06, 0.022));
-        }
-        break;
-      }
       case "special":
-        [0, 1, 2].forEach((i) => this.musicBox(penta[5 + i], i * 0.08, 0.075, 0.62));
-        this.chime(3136, 0.24, 0.03);
+        this.tone({ f: 740, to: 1480, at: .05, dur: .12, vol: .052 });
+        this.chime(1760, .15, .042);
         break;
       case "coop":
-        [0, 1, 2, 3, 4, 5, 7].forEach((s, i) => this.musicBox(penta[Math.min(penta.length - 1, s + 2)], i * 0.075, 0.075, 0.74));
-        [3136, 2637, 3520, 4186, 3136].forEach((c, i) => this.chime(c, 0.36 + i * 0.07, 0.03));
-        this.noise(0, 0.55, 0.03, 2000, 6000, "highpass", 0.7);
+        this.lastFx = this.ctx.currentTime;
+        this.tone({ f: 195, to: 69, dur: .43, vol: .19, attack: .01 });
+        this.noise(.025, .42, .095, 490, 4100);
+        [587, 880, 1175, 1760, 2349].forEach((f, i) => this.chime(f, .082 * i, .085 - .01 * i));
         break;
       case "drop": {
         const now = this.ctx.currentTime;
         if (now - this.lastDrop < 0.15) break;
         this.lastDrop = now;
-        // tiny jelly "boing" landing
-        this.tone({ f: 380, mid: 520, to: 440, dur: 0.11, type: "sine", vol: 0.045, attack: 0.01, lp: 1800 });
+        this.tone({ f: 285, mid: 351, to: 178, dur: .09, vol: .059, attack: .005 });
+        this.noise(0, .06, .032, 960, 370);
         break;
       }
       case "win":
-        [0, 2, 4, 5, 7, 9].forEach((s, i) => this.musicBox(penta[s], i * 0.12, 0.09, 0.6));
-        [2637, 3136, 3520, 4186].forEach((c, i) => this.chime(c, 0.7 + i * 0.08, 0.03));
-        this.meow(0.75);
+        this.tone({ f: 180, to: 90, dur: .28, attack: .008, vol: .17 });
+        this.noise(0, .25, .055, 540, 3200);
+        this.bubble(400, .01, .085);
         break;
       case "lose":
         [4, 2, 1, 0].forEach((s, i) => this.tone({ f: penta[s] / 2, dur: 0.4, type: "sine", vol: 0.08, at: i * 0.17, attack: 0.04, lp: 1800 }));
@@ -477,14 +530,18 @@ export class Sfx {
         for (let i = 0; i < 6; i++) this.musicBox(penta[3 + rand(6)], i * 0.055, 0.045, 0.25);
         break;
       case "bonus":
-        this.musicBox(1318.5, 0, 0.07, 0.28);
-        this.chime(2093, 0.08, 0.03);
+        this.tone({ f: 525, mid: 699, to: 553, dur: .098, vol: .06, attack: .006 });
+        this.noise(.06, .06, .034, 1250, 550);
         break;
-      case "star":
-        [1568, 2093, 2637].forEach((f, i) => this.musicBox(f, i * 0.09, 0.07, 0.4));
+      case "star": {
+        const f = [659, 880, 1175][Math.max(0, Math.min(2, combo - 1))];
+        this.musicBox(f, 0, .12, .47);
+        this.tone({ f: f * .5, dur: .24, vol: .075, type: "triangle", attack: .005 });
+        this.chime(f * 2, .036, .037);
         break;
+      }
       case "collect":
-        this.tone({ f: 1400, to: 1900, dur: 0.12, type: "sine", vol: 0.05, attack: 0.01 });
+        this.tone({ f: 890, to: 1310, at: .136, dur: .115, vol: .036, attack: .01 });
         break;
       case "ice":
         this.tone({ f: 2400, to: 1400, dur: 0.12, type: "triangle", vol: 0.07, attack: 0.004, lp: 6000 });
@@ -513,15 +570,6 @@ export class Sfx {
       case "unlock":
         [0, 2, 4, 7].forEach((s, i) => this.musicBox(penta[s], i * 0.08, 0.07, 0.42));
         break;
-      case "praise": {
-        const idx = Math.min(penta.length - 1, Math.max(0, combo + 2));
-        this.musicBox(penta[idx], 0, 0.08, 0.36);
-        this.musicBox(penta[Math.min(penta.length - 1, idx + 2)], 0.08, 0.07, 0.4);
-        if (combo >= 8) {
-          [2637, 3136, 3520, 4186].forEach((c, i) => this.chime(c, 0.12 + i * 0.06, 0.034));
-        }
-        break;
-      }
       case "hatch":
         [0, 2, 4, 5, 7, 9].forEach((s, i) => this.musicBox(penta[s], i * 0.09, 0.08, 0.5));
         [2637, 3136, 3520].forEach((c, i) => this.chime(c, 0.5 + i * 0.08, 0.03));
@@ -532,12 +580,4 @@ export class Sfx {
         break;
     }
   }
-
-  comboChord(): void {
-    if (!this.ctx || this.muted) return;
-    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => this.musicBox(f, i * 0.06, 0.08, 0.7));
-    [2637, 3136, 3520, 4186].forEach((c, i) => this.chime(c, 0.28 + i * 0.07, 0.032));
-    this.noise(0, 0.5, 0.028, 1800, 6200, "highpass", 0.7);
-  }
 }
-

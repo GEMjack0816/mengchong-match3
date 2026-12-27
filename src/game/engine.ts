@@ -1,14 +1,14 @@
-import type { Sfx } from "./audio";
-import { getLevel } from "./chapters";
+import { Sfx } from "./audio";
+import { drawFusion, drawSkillMarks, FUSIONS, FUSION_MS, type Fusion } from "./feedback";
+import { drawTile, drawTray } from "./boardArt";
+import { chapterOf, getLevel, mulberry32 } from "./chapters";
 import {
   MACARON_RAINBOW,
   drawAnimal,
   drawBubbleOverlay,
   drawChainOverlay,
-  drawCloud,
   drawHoneyOverlay,
   drawIceOverlay,
-  drawPaw,
   drawPortalMark,
   drawPulseHalo,
   drawRainbowStar,
@@ -30,6 +30,7 @@ import type {
   Beam,
   BoardSnapshot,
   ClearResult,
+  ClearStreak,
   FloatText,
   Goal,
   Grid,
@@ -68,7 +69,12 @@ import {
   rand,
   starsForScore,
 } from "./types";
-import { skillChargeGain } from "./petHouseData";
+import { companionSkill, skillChargeGain } from "./petHouseData";
+
+type MatchSound = Pick<Sfx, "fx" | "play">;
+const quietMatch: MatchSound = { fx() {}, play() {} };
+const silentBonus = new Sfx();
+silentBonus.muted = true;
 
 export interface GameHooks {
   onHud: (h: Hud) => void;
@@ -112,6 +118,8 @@ export class Game {
   selected: number | null = null;
   lastAction = 0;
   hint: [number, number] | null = null;
+  private hintNote = "";
+  private pendingSwap: [number, number] | null = null;
   pointer: { x: number; y: number; cell: number; moved: boolean } | null = null;
   shake = 0;
   hudKey = "";
@@ -126,6 +134,7 @@ export class Game {
   slowUntil = 0;
   lastMoveWin = false;
   bonusLeft = 0;
+  private bonusRandom = mulberry32(0);
   skipBonus = false;
   confettiUntil = 0;
   winSettled = false;
@@ -133,6 +142,22 @@ export class Game {
   skillCharge = 0;
   aimMode: AimMode = "none";
   celebrateUntil = 0;
+  reducedMotion = false;
+  private fusion: Fusion | null = null;
+  private skillMarks: { cells: number[]; t0: number } | null = null;
+  private streak?: ClearStreak;
+  private streakUntil = 0;
+
+  private resetFeedback(): void {
+    this.banners = [];
+    this.fusion = null;
+    this.skillMarks = null;
+    this.streak = undefined;
+    this.streakUntil = 0;
+    this.celebrateUntil = 0;
+    this.confettiUntil = 0;
+    this.shake = 0;
+  }
 
   constructor(hooks: GameHooks) {
     this.hooks = hooks;
@@ -147,6 +172,8 @@ export class Game {
   }
 
   reset(mode: Mode, level: number): void {
+    this.pendingSwap = null;
+    this.pointer = null;
     this.mode = mode;
     this.level = Math.max(1, Math.min(MAX_LEVEL, level));
     this.score = 0;
@@ -167,6 +194,7 @@ export class Game {
     this.phase = "idle";
     this.selected = null;
     this.hint = null;
+    this.hintNote = "";
     this.tweens = [];
     this.timers = [];
     this.particles = [];
@@ -182,15 +210,11 @@ export class Game {
     this.rainbowChargeUntil = 0;
     this.skillCharge = 0;
     this.aimMode = "none";
-    this.celebrateUntil = 0;
+    this.resetFeedback();
     this.applyLevelObstacles(mode === "level" ? def : null);
-    this.fillFresh();
+    this.fillFresh(mode === "level" && this.level === 5);
     this.lastAction = this.time;
-    if (mode === "level") {
-      this.banner("第 " + this.level + " 关", "帮小动物们完成目标吧！", "#FF8FB1", 1500);
-    } else {
-      this.banner("休闲模式", "没有步数限制，尽情消除～", "#9CCB8E", 1500);
-    }
+    if (mode === "level" && this.level === 1) this.hint = this.findGoalHint();
     this.syncHud(true);
     this.hooks.onSettled?.();
   }
@@ -210,8 +234,9 @@ export class Game {
   }
 
   snapshot(): BoardSnapshot {
+    // Popping pieces have already granted XP, score and goal progress.
     const grid: (SavedPiece | null)[][] = this.grid.map((row) =>
-      row.map((p) => (p ? { t: p.t, sp: p.sp, chained: p.chained } : null)),
+      row.map((p) => (p && p.popAt < 0 ? { t: p.t, sp: p.sp, chained: p.chained } : null)),
     );
     return {
       mode: this.mode,
@@ -234,12 +259,18 @@ export class Game {
           ? "allclear"
           : "win"
         : this.overlay,
-      phase: this.winSettled ? "over" : this.phase === "busy" || this.phase === "bonus" ? "idle" : this.phase,
+      phase: this.winSettled ? "over" : this.phase,
+      pendingSwap: this.pendingSwap ?? undefined,
+      combo: this.phase === "busy" ? this.combo : undefined,
+      streak: this.phase === "busy" ? this.streak : undefined,
       skillCharge: this.skillCharge,
     };
   }
 
-  restore(snap: BoardSnapshot): void {
+  restore(snap: BoardSnapshot, sfx: Sfx): void {
+    this.pendingSwap = null;
+    this.pointer = null;
+    this.lastAction = this.time;
     this.mode = snap.mode;
     this.level = snap.level;
     this.score = snap.score;
@@ -267,6 +298,7 @@ export class Game {
     this.banners = [];
     this.selected = null;
     this.hint = null;
+    this.hintNote = "";
     this.combo = 0;
     this.bonusLeft = 0;
     this.lastMoveWin = false;
@@ -274,7 +306,7 @@ export class Game {
     this.rainbowChargeUntil = 0;
     this.skillCharge = Math.max(0, Math.min(SKILL_MAX, snap.skillCharge ?? 0));
     this.aimMode = "none";
-    this.celebrateUntil = 0;
+    this.resetFeedback();
     if (this.winSettled) this.completeCollectGoals();
     for (let r = 0; r < N; r++) {
       const row: (Piece | null)[] = [];
@@ -291,7 +323,38 @@ export class Game {
       }
       this.grid.push(row);
     }
-    if (!this.hasMove()) this.fillFresh();
+    if (this.overlay !== "none") {
+      this.syncHud(true);
+      return;
+    }
+    const pair = snap.pendingSwap;
+    if (snap.phase === "busy" && Array.isArray(pair) && pair.length === 2 &&
+        pair.every((i) => Number.isInteger(i) && i >= 0 && i < N * N) &&
+        this.adjacent(pair[0], pair[1]) && this.validSwap(pair[0], pair[1])) {
+      this.trySwap(pair[0], pair[1], sfx);
+      return;
+    }
+    const gaps = this.grid.some((row) => row.includes(null));
+    if (snap.phase === "busy" || gaps || (this.mode === "level" && (this.moves === 0 || this.goalsDone()))) {
+      this.phase = "busy";
+      this.combo = Math.max(0, snap.combo ?? 0);
+      if (snap.streak) {
+        this.streak = { ...snap.streak };
+        this.streakUntil = this.time + 1200;
+      }
+      const delay = gaps ? this.collapse(sfx) : 0;
+      this.after(delay + 20, () => this.resolve(sfx, []));
+      this.syncHud(true);
+      return;
+    }
+    // Old saves could mark a scored match as idle. Never pay it twice.
+    if (this.hasMatch() || !this.hasMove()) this.reshuffle(sfx);
+    if (this.mode === "level" && this.level === 1 && this.movesUsed() === 0 && this.phase === "idle") {
+      this.hint = this.findGoalHint();
+    }
+    if (this.mode === "level" && this.level === 5 && this.movesUsed() === 0 && this.phase === "idle") {
+      this.hint = this.findGoalHint(true);
+    }
     this.syncHud(true);
   }
 
@@ -316,7 +379,7 @@ export class Game {
     return 5;
   }
 
-  fillFresh(): void {
+  fillFresh(teachIce = false): void {
     for (let attempt = 0; attempt < 50; attempt++) {
       this.grid = [];
       this.pos.clear();
@@ -332,6 +395,12 @@ export class Game {
           this.pos.set(p.id, { x: c, y: r });
         }
         this.grid.push(row);
+      }
+      // Find an actual three-match on ice before showing the first ice lesson.
+      if (teachIce) {
+        this.hint = this.findGoalHint(true);
+        if (this.hint) return;
+        if (attempt < 49) continue;
       }
       if (this.hasMove()) return;
     }
@@ -353,6 +422,7 @@ export class Game {
 
   banner(text: string, sub: string, color: string, life = 1400): void {
     this.banners.push({ text, sub, t0: this.time, life, color });
+    this.syncHud();
   }
 
   currentStars(): number {
@@ -394,11 +464,18 @@ export class Game {
       .filter((g) => g.kind !== "score")
       .map((g) => ({ kind: g.kind, t: g.t, left: Math.max(0, g.n), total: g.total }));
     const stars = this.mode === "level" ? starsForScore(this.score, this.star2, this.star3, true) : 0;
+    const banner = this.banners.at(-1);
+    const notice = banner?.text ?? "";
+    const hintNote = this.hint && this.aimMode === "none" ? this.hintNote : "";
     const key = [
+      notice,
+      hintNote,
       this.level,
       this.score,
       this.moves,
       this.combo,
+      this.streak?.hits,
+      this.streak?.points,
       goals.map((g) => g.kind + g.t + ":" + g.left).join(","),
       this.goalScore,
       this.best,
@@ -419,7 +496,10 @@ export class Game {
       score: this.score,
       moves: this.moves,
       combo: this.combo,
+      streak: this.streak,
       goals,
+      notice,
+      hintNote,
       goalScore: this.goalScore,
       star2: this.star2,
       star3: this.star3,
@@ -583,7 +663,11 @@ export class Game {
   }
 
   findHint(): [number, number] | null {
-    if (this.mode === "level" && this.moves <= 3 && !this.goalsDone()) {
+    if (this.mode === "level" && !this.goalsDone()) {
+      if (this.level === 5 && this.movesUsed() === 0) {
+        const ice = this.findGoalHint(true);
+        if (ice) return ice;
+      }
       const goal = this.findGoalHint();
       if (goal) return goal;
     }
@@ -604,47 +688,93 @@ export class Game {
     return special ?? found[rand(found.length)];
   }
 
-  swapHitsGoals(a: number, b: number): number {
-    this.swapCells(a, b);
-    const groups = this.findGroups();
-    let score = 0;
-    const iceNeed = this.goals.some((g) => g.kind === "ice" && g.n > 0);
-    const animalNeeds = this.goals.filter((g) => g.kind === "animal" && g.n > 0).map((g) => g.t);
-    for (const group of groups) {
-      for (const cell of group.cells) {
-        const r = Math.floor(cell / N);
-        const c = cell % N;
-        if (iceNeed && this.ice[r][c] > 0) score += 12;
-        const p = this.grid[r][c];
-        if (p && animalNeeds.includes(p.t)) score += 8;
-        if (this.honey[r][c] && this.goals.some((g) => g.kind === "honey" && g.n > 0)) score += 10;
-        if (this.bubbles[r][c] && this.goals.some((g) => g.kind === "bubble" && g.n > 0)) score += 10;
-        if (this.chains[r][c] && this.goals.some((g) => g.kind === "chain" && g.n > 0)) score += 10;
+  // Simulate just the first clear, including special combinations and splash
+  // damage. Drops are unknown to the player, so hints never look at future RNG.
+  private rateSwap(a: number, b: number, teachIce: boolean) {
+    const probe = new Game({ onHud() {} });
+    probe.grid = this.grid.map((row) => row.map((p) => p && { ...p }));
+    probe.bubbles = this.bubbles;
+    probe.chains = this.chains;
+    probe.swapCells(a, b);
+    const at = (i: number) => probe.grid[Math.floor(i / N)][i % N]!;
+    const combo = at(a).sp === "rainbow" || at(b).sp === "rainbow" ||
+      (at(a).sp !== "none" && at(b).sp !== "none");
+    const groups = combo ? [] : probe.findGroups();
+    if (teachIce && !groups.some((g) => g.cells.length === 3 &&
+        g.cells.some((i) => this.ice[Math.floor(i / N)][i % N]))) return null;
+    const { removed, kept } = combo ? probe.specialSwap(a, b, quietMatch)
+      : probe.matchResult(groups, [b, a], quietMatch);
+    const hit = new Set([...removed, ...kept]);
+    const nearby = new Set(hit);
+    const animals = new Array<number>(6).fill(0);
+    let ice = 0, thick = 0, chain = 0, honey = 0, bubble = 0, depth = 0;
+    for (const i of hit) {
+      const r = Math.floor(i / N), c = i % N;
+      if (removed.has(i)) {
+        if (this.ice[r][c]) ice++;
+        if (this.ice[r][c] > 1) thick++;
+        if (at(i).sp !== "rainbow") animals[at(i).t]++;
+        depth += r;
       }
+      if (this.chains[r][c]) chain++;
+      if (c > 0) nearby.add(i - 1);
+      if (c < N - 1) nearby.add(i + 1);
+      if (r > 0) nearby.add(i - N);
+      if (r < N - 1) nearby.add(i + N);
     }
-    this.swapCells(a, b);
-    return score;
-  }
-
-  findGoalHint(): [number, number] | null {
-    let best: [number, number] | null = null;
-    let bestScore = 0;
-    for (let r = 0; r < N; r++) {
-      for (let c = 0; c < N; c++) {
-        const i = r * N + c;
-        const candidates: [number, number][] = [];
-        if (c + 1 < N && this.validSwap(i, i + 1)) candidates.push([i, i + 1]);
-        if (r + 1 < N && this.validSwap(i, i + N)) candidates.push([i, i + N]);
-        for (const pair of candidates) {
-          const hit = this.swapHitsGoals(pair[0], pair[1]);
-          if (hit > bestScore) {
-            bestScore = hit;
-            best = pair;
+    for (const i of nearby) {
+      if (this.honey[Math.floor(i / N)][i % N]) honey++;
+      if (this.bubbles[Math.floor(i / N)][i % N]) bubble++;
+    }
+    let collected = 0;
+    const notes: string[] = [];
+    if (ice > thick) notes.push("破冰 " + (ice - thick) + " 格");
+    if (thick) notes.push(thick + " 格厚冰减一层");
+    if (chain) notes.push("开锁 " + chain + " 格");
+    if (honey) notes.push("清蜂蜜 " + honey + " 格");
+    if (bubble) notes.push("破气泡 " + bubble + " 个");
+    for (const goal of this.goals) {
+      if (goal.kind !== "animal" || goal.n <= 0) continue;
+      const n = Math.min(goal.n, animals[goal.t]);
+      if (n) notes.push(PALETTES[goal.t].name + " +" + n);
+      collected += n;
+    }
+    // When no direct hit is possible, move pieces underneath stranded ice.
+    let support = 0;
+    if (!ice) {
+      for (const cell of this.iceCells()) {
+        for (const i of removed) {
+          if (i % N === cell.c && Math.floor(i / N) > cell.r) {
+            support++;
+            break;
           }
         }
       }
     }
-    return bestScore > 0 ? best : null;
+    const power = groups.reduce((sum, g) => sum + (g.s5.length ? 3 : g.inter.length ? 2 : g.s4.length ? 1 : 0), 0);
+    const score = ice * 55 + chain * 45 + (honey + bubble) * 30 + collected * 11 +
+      removed.size * 2 + power * 8 + support * 5 + depth / 100;
+    const note = notes.slice(0, 2).join(" · ") || (power ? "这一手可以合成特殊萌宠" :
+      support ? "从下方消除，让冰格里的萌宠换位" : "这一步能消除 " + removed.size + " 只萌宠");
+    return { score, note };
+  }
+
+  findGoalHint(teachIce = false): [number, number] | null {
+    let best: [number, number] | null = null;
+    let bestScore = -1;
+    this.hintNote = "";
+    for (let i = 0; i < N * N; i++) {
+      for (const j of [i + 1, i + N]) {
+        if (j >= N * N || !this.adjacent(i, j) || !this.validSwap(i, j)) continue;
+        const rated = this.rateSwap(i, j, teachIce);
+        if (rated && rated.score > bestScore) {
+          bestScore = rated.score;
+          best = [i, j];
+          this.hintNote = rated.note;
+        }
+      }
+    }
+    return best;
   }
 
   iceCells(): { r: number; c: number; hp: number }[] {
@@ -654,7 +784,11 @@ export class Game {
   }
 
   hasMove(): boolean {
-    return this.findHint() !== null;
+    for (let i = 0; i < N * N; i++) {
+      if (i % N < N - 1 && this.validSwap(i, i + 1)) return true;
+      if (i + N < N * N && this.validSwap(i, i + N)) return true;
+    }
+    return false;
   }
 
   adjacent(a: number, b: number): boolean {
@@ -674,10 +808,6 @@ export class Game {
 
   pointerDown(x: number, y: number, sfx: Sfx): void {
     sfx.ensure();
-    if (this.phase === "bonus") {
-      this.skipBonus = true;
-      return;
-    }
     if (this.phase !== "idle") return;
     const cell = this.cellFromXY(x, y);
     if (cell < 0) return;
@@ -687,7 +817,10 @@ export class Game {
     }
     this.pointer = { x, y, cell, moved: false };
     this.lastAction = this.time;
-    this.hint = null;
+    if (!this.hint?.includes(cell) && this.hint) {
+      this.hint = null;
+      this.syncHud();
+    }
   }
 
   pointerMove(x: number, y: number, sfx: Sfx): void {
@@ -734,8 +867,12 @@ export class Game {
 
   showHint(): void {
     if (this.phase !== "idle") return;
+    this.cancelAim();
+    this.selected = null;
+    this.pointer = null;
     this.hint = this.findHint();
     this.lastAction = this.time - 5000;
+    this.syncHud();
   }
 
   currentHint(): [number, number] | null {
@@ -765,27 +902,32 @@ export class Game {
     this.hint = null;
     this.lastAction = this.time;
     this.combo = 0;
+    this.resetFeedback();
     const ok = this.validSwap(a, b);
-    this.animateSwap(a, b, 150);
+    this.pendingSwap = ok ? [a, b] : null;
+    this.syncHud();
+    this.animateSwap(a, b, 115);
     sfx.play("swap");
-    this.after(160, () => {
-      this.swapCells(a, b);
-      this.syncPos(pa.id);
-      this.syncPos(pb.id);
+    this.after(125, () => {
       if (!ok) {
-        this.after(60, () => {
-          this.animateSwap(a, b, 150);
+        // Bounce back visually without ever saving an illegal swap.
+        this.after(35, () => {
+          this.animateSwap(a, b, 105);
           sfx.play("invalid");
-          this.after(160, () => {
-            this.swapCells(a, b);
+          this.after(115, () => {
             this.syncPos(pa.id);
             this.syncPos(pb.id);
             this.phase = "idle";
             this.lastAction = this.time;
+            this.syncHud();
           });
         });
         return;
       }
+      this.pendingSwap = null;
+      this.swapCells(a, b);
+      this.syncPos(pa.id);
+      this.syncPos(pb.id);
       if (this.mode === "level") this.moves = Math.max(0, this.moves - 1);
       else this.moves += 1;
       const A = this.grid[Math.floor(a / N)][a % N];
@@ -906,6 +1048,7 @@ export class Game {
     this.burst(r * N + c, "#7DD3FC", 14, 1.15, "#E0F2FE", 0.04);
     this.burst(r * N + c, "#38BDF8", 8, 0.9, "#FFFFFF", 0.02);
     if (this.ice[r][c] <= 0) this.bumpGoal("ice", -1, r * N + c);
+    else if (this.aimMode !== "hammer") this.float(r * N + c, "还剩一层", "#026DA2", 15, "label");
   }
 
   unlockChain(r: number, c: number, sfx: Sfx): void {
@@ -931,7 +1074,7 @@ export class Game {
     if (p.sp !== "none") queue.push(i);
   }
 
-  activate(i: number, removed: Set<number>, kept: Set<number>, queue: number[], colorHint: number, sfx: Sfx): void {
+  activate(i: number, removed: Set<number>, kept: Set<number>, queue: number[], colorHint: number, sfx: MatchSound): void {
     const r = Math.floor(i / N);
     const c = i % N;
     const p = this.grid[r][c];
@@ -971,7 +1114,7 @@ export class Game {
     }
   }
 
-  specialSwap(a: number, b: number, sfx: Sfx): ClearResult {
+  specialSwap(a: number, b: number, sfx: MatchSound): ClearResult {
     const removed = new Set<number>();
     const kept = new Set<number>();
     const queue: number[] = [];
@@ -980,79 +1123,88 @@ export class Game {
     const r = Math.floor(b / N);
     const c = b % N;
     const isStripe = (s: Sp): boolean => s === "row" || s === "col";
-    sfx.play("coop");
-    sfx.comboChord();
-    this.shake = 1;
-    let label = "小动物大合作！";
+    let kind: Fusion["kind"];
+    let origin = b;
+    const targets: number[] = [];
     let sub = "";
     const inBoard = (rr2: number, cc: number): boolean => rr2 >= 0 && cc >= 0 && rr2 < N && cc < N;
     if (pa.sp === "rainbow" && pb.sp === "rainbow") {
+      kind = "nova";
       sub = "彩虹满天星 · 清空全场";
       removed.add(a);
       removed.add(b);
       for (let k = 0; k < N * N; k++) this.clearPiece(k, removed, kept, queue);
-      this.rings.push({ x: LOGICAL / 2, y: LOGICAL / 2, r: LOGICAL * 0.8, color: "#C9A8FF", t0: this.time, style: "rainbow", delay: 110 });
     } else if (pa.sp === "rainbow" || pb.sp === "rainbow") {
       const ri = pa.sp === "rainbow" ? a : b;
+      origin = ri;
       const oi = pa.sp === "rainbow" ? b : a;
       const other = oi === a ? pa : pb;
       removed.add(ri);
       if (other.sp === "none") {
+        kind = "prism";
         sub = "彩虹星星找到所有" + PALETTES[other.t].name;
         removed.add(oi);
         for (let k = 0; k < N * N; k++) {
           const q = this.grid[Math.floor(k / N)][k % N];
-          if (q && q.sp !== "rainbow" && q.t === other.t) this.clearPiece(k, removed, kept, queue);
+          if (q && q.sp !== "rainbow" && q.t === other.t) {
+            targets.push(k);
+            this.clearPiece(k, removed, kept, queue);
+          }
         }
-        this.rings.push({ x: this.cx(ri), y: this.cy(ri), r: CELL * 3.2, color: "#C9A8FF", t0: this.time, style: "rainbow", delay: 110 });
-        label = "彩虹星星出动！";
       } else {
+        kind = isStripe(other.sp) ? "fireworks" : "bouquet";
+        targets.push(oi);
         sub = isStripe(other.sp) ? "全场条纹小动物一起冲！" : "全场爱心炸弹一起爆！";
         removed.add(oi);
         let flip = 0;
         for (let k = 0; k < N * N; k++) {
           const q = this.grid[Math.floor(k / N)][k % N];
           if (q && q.sp !== "rainbow" && q.t === other.t && !removed.has(k)) {
+            targets.push(k);
             if (isStripe(other.sp)) q.sp = flip++ % 2 === 0 ? "row" : "col";
             else q.sp = "heart";
             this.clearPiece(k, removed, kept, queue);
           }
         }
-        this.rings.push({ x: LOGICAL / 2, y: LOGICAL / 2, r: LOGICAL * 0.7, color: "#FF9FC0", t0: this.time, style: "meteor", delay: 80 });
       }
     } else if (isStripe(pa.sp) && isStripe(pb.sp)) {
+      kind = "cross";
       sub = "十字冲刺 · 清除一整行和一整列";
       removed.add(a);
       removed.add(b);
-      this.beams.push({ kind: "cross", x: this.cx(b), y: this.cy(b), color: "#FF9FC0", t0: this.time, delay: 110 });
       for (let k = 0; k < N; k++) {
         this.clearPiece(r * N + k, removed, kept, queue);
         this.clearPiece(k * N + c, removed, kept, queue);
       }
     } else if ((isStripe(pa.sp) && pb.sp === "heart") || (pa.sp === "heart" && isStripe(pb.sp))) {
+      kind = "sweep";
       sub = "三行三列大扫除";
       removed.add(a);
       removed.add(b);
       for (let d = -1; d <= 1; d++) {
         if (r + d >= 0 && r + d < N) {
-          this.beams.push({ kind: "row", x: this.cx(b), y: (r + d + 0.5) * CELL, color: "#FFB3CC", t0: this.time, delay: 110 });
           for (let k = 0; k < N; k++) this.clearPiece((r + d) * N + k, removed, kept, queue);
         }
         if (c + d >= 0 && c + d < N) {
-          this.beams.push({ kind: "col", x: (c + d + 0.5) * CELL, y: this.cy(b), color: "#FFB3CC", t0: this.time, delay: 110 });
           for (let k = 0; k < N; k++) this.clearPiece(k * N + c + d, removed, kept, queue);
         }
       }
     } else {
+      kind = "love";
       sub = "爱心大爆炸 · 5×5";
       removed.add(a);
       removed.add(b);
-      this.rings.push({ x: this.cx(b), y: this.cy(b), r: CELL * 2.8, color: "#FF7FA6", t0: this.time, style: "heart", delay: 110 });
-      this.rings.push({ x: this.cx(b), y: this.cy(b), r: CELL * 3.4, color: "#FFD27A", t0: this.time, style: "meteor", delay: 40 });
       for (let dr = -2; dr <= 2; dr++)
         for (let dc = -2; dc <= 2; dc++) if (inBoard(r + dr, c + dc)) this.clearPiece((r + dr) * N + c + dc, removed, kept, queue);
     }
-    this.banner(label, sub, "#FF7FA6", 1500);
+    if (sfx !== quietMatch) {
+      this.fusion = { kind, origin, targets: targets.length ? targets : [...removed], t0: this.time };
+      this.shake = this.reducedMotion ? 0 : kind === "nova" ? .9 : .48;
+      this.banner(FUSIONS[kind], sub, "#FF7FA6", 1450);
+      if (kind === "nova") sfx.play("coop");
+      else sfx.fx(kind === "love" || kind === "bouquet" ? "heart" :
+        kind === "cross" || kind === "sweep" ? "stripe" : "rainbow");
+    }
     const seen = new Set<number>();
     while (queue.length) {
       const i = queue.shift() as number;
@@ -1070,6 +1222,11 @@ export class Game {
       return;
     }
     this.combo += 1;
+    const result = this.matchResult(groups, prefer, sfx);
+    this.applyClear(result, sfx, result.removed.values().next().value ?? 0);
+  }
+
+  private matchResult(groups: Group[], prefer: number[], sfx: MatchSound): ClearResult {
     const removed = new Set<number>();
     const kept = new Set<number>();
     const queue: number[] = [];
@@ -1153,7 +1310,7 @@ export class Game {
       this.hooks.onMatchStats?.({ animals: 0, specials: 1, combo: this.combo });
     }
     if (longest >= 5) this.slowUntil = this.time + 140;
-    this.applyClear({ removed, kept }, sfx, removed.size ? [...removed][0] : 0);
+    return { removed, kept };
   }
 
   applyClear(res: ClearResult, sfx: Sfx, anchor: number): void {
@@ -1204,16 +1361,24 @@ export class Game {
     this.addScore(gained);
     if (n > 0) {
       this.hooks.onMatchXp?.(counts);
-      sfx.play("pop", Math.max(1, this.combo));
+      // The initial special swap scores separately from the game's multiplier.
+      // Count it as the first visible wave without changing points or XP.
+      if (this.phase !== "bonus") {
+        this.streak = { hits: (this.streak?.hits ?? 0) + 1, points: (this.streak?.points ?? 0) + gained };
+        this.streakUntil = this.time + 1240;
+      }
+      const hit = this.phase === "bonus" ? 1 : this.streak?.hits ?? 1;
       const anchorPiece = res.removed.has(anchor) ? this.grid[Math.floor(anchor / N)][anchor % N] : null;
       let main = counts.indexOf(Math.max(...counts));
       if (anchorPiece && anchorPiece.sp !== "rainbow" && anchorPiece.t >= 0 && counts[anchorPiece.t] > 0 && counts[anchorPiece.t] >= Math.max(...counts) - 1) {
         main = anchorPiece.t;
       }
       if (Math.max(...counts) === 0) main = -1;
-      sfx.cry(main);
+      if (this.phase !== "bonus" && this.fusion?.t0 !== this.time) {
+        sfx.clear(hit, n, sx / (n * LOGICAL), main);
+      }
       const at = res.removed.has(anchor) ? anchor : [...res.removed][0] ?? 0;
-      this.playComboFeedback(at, gained, n, sx, sy, sfx);
+      this.playComboFeedback(at, gained, n, sx, sy, hit);
       this.hooks.onMatchStats?.({
         animals: n,
         specials: 0,
@@ -1224,15 +1389,21 @@ export class Game {
     this.syncHud();
     const popWait = this.phase === "bonus" ? 110 : POP_MS;
     this.after(popWait, () => {
-      for (const i of res.removed) this.grid[Math.floor(i / N)][i % N] = null;
+      for (const i of res.removed) {
+        const r = Math.floor(i / N);
+        const c = i % N;
+        const piece = this.grid[r][c];
+        if (piece) this.pos.delete(piece.id);
+        this.grid[r][c] = null;
+      }
       if (this.phase === "bonus") {
-        this.hooks.onBonusProgress?.({ level: this.level, score: this.score, stars: Math.max(1, this.currentStars()) });
+        if (!this.skipBonus) this.hooks.onBonusProgress?.({ level: this.level, score: this.score, stars: Math.max(1, this.currentStars()) });
         this.after(30, () => this.stepBonus(sfx));
         return;
       }
       const fallMs = this.collapse(sfx);
-      if (fallMs > 0) sfx.play("drop");
-      this.after(fallMs + 40, () => this.resolve(sfx, []));
+      if (fallMs > 0) this.after(Math.max(0, fallMs - 35), () => sfx.play("drop"));
+      this.after(fallMs + 20, () => this.resolve(sfx, []));
     });
   }
 
@@ -1254,7 +1425,7 @@ export class Game {
             this.grid[r][c] = null;
             p.chained = this.chains[write][c];
             const dist = write - r;
-            const dur = 130 + dist * 45;
+            const dur = 100 + dist * 29;
             this.pos.set(p.id, { x: c, y: r });
             p.sq = this.time + dur;
             this.tweens.push({ a: p.id, b: -1, ax: c, ay: r, bx: c, by: write, t0: this.time, dur });
@@ -1293,7 +1464,7 @@ export class Game {
         p.chained = this.chains[r][c];
         this.grid[r][c] = p;
         const startY = r - empty;
-        const dur = 150 + empty * 45;
+        const dur = 120 + empty * 29;
         this.pos.set(p.id, { x: c, y: startY });
         p.sq = this.time + dur;
         this.tweens.push({ a: p.id, b: -1, ax: c, ay: startY, bx: c, by: r, t0: this.time, dur });
@@ -1336,6 +1507,8 @@ export class Game {
       }
     }
     this.phase = "idle";
+    // Even after a slow frame, leave time to read the completed move.
+    if (this.streak) this.streakUntil = Math.max(this.streakUntil, this.time + 750);
     this.lastAction = this.time;
     this.syncHud();
     this.hooks.onSettled?.();
@@ -1351,7 +1524,7 @@ export class Game {
     this.hooks.onSettled?.();
     const go = (): void => {
       if (this.moves > 0) this.startBonus(sfx);
-      else this.finishWin(sfx);
+      else this.finishWin();
     };
     if (last) {
       this.banner("极限通关！", "最后一步刚好完成目标～", "#FF8FB1", 700);
@@ -1361,6 +1534,9 @@ export class Game {
   }
 
   startBonus(sfx: Sfx): void {
+    // Particles and sound effects draw random numbers at different frame rates.
+    // Keep the reward sequence independent of the speed of playback.
+    this.bonusRandom = mulberry32(Math.floor(Math.random() * 4294967296));
     this.phase = "bonus";
     this.bonusLeft = this.moves;
     this.skipBonus = false;
@@ -1370,16 +1546,21 @@ export class Game {
   }
 
   skipBonusNow(): void {
-    if (this.phase === "bonus") this.skipBonus = true;
+    if (this.phase !== "bonus" || this.skipBonus) return;
+    this.skipBonus = true;
+    // Resolve the same queued blasts as normal play. Each remaining move
+    // queues at most three callbacks (activate, remove, advance).
+    const limit = 3 * (this.bonusLeft + 2);
+    for (let i = 0; i < limit && this.phase === "bonus" && this.timers.length; i++) {
+      this.timers.shift()!.fn();
+    }
   }
 
   stepBonus(sfx: Sfx): void {
-    if (this.skipBonus || this.bonusLeft <= 0) {
-      if (this.skipBonus && this.bonusLeft > 0) this.addScore(this.bonusLeft * 180);
+    if (this.bonusLeft <= 0) {
       this.moves = 0;
       this.bonusLeft = 0;
-      this.hooks.onBonusProgress?.({ level: this.level, score: this.score, stars: Math.max(1, this.currentStars()) });
-      this.finishWin(sfx);
+      this.finishWin();
       return;
     }
     const candidates: number[] = [];
@@ -1390,11 +1571,11 @@ export class Game {
     if (!candidates.length) {
       this.addScore(this.bonusLeft * 180);
       this.bonusLeft = 0;
-      this.hooks.onBonusProgress?.({ level: this.level, score: this.score, stars: Math.max(1, this.currentStars()) });
-      this.finishWin(sfx);
+      this.moves = 0;
+      this.finishWin();
       return;
     }
-    const i = candidates[rand(candidates.length)];
+    const i = candidates[Math.floor(this.bonusRandom() * candidates.length)];
     const p = this.grid[Math.floor(i / N)][i % N];
     if (!p) {
       this.bonusLeft--;
@@ -1402,13 +1583,14 @@ export class Game {
       this.after(40, () => this.stepBonus(sfx));
       return;
     }
-    p.sp = this.bonusLeft % 3 === 0 ? "heart" : rand(2) === 0 ? "row" : "col";
+    p.sp = this.bonusLeft % 3 === 0 ? "heart" : this.bonusRandom() < 0.5 ? "row" : "col";
     p.appearAt = this.time;
     this.bonusLeft--;
     this.moves = this.bonusLeft;
-    sfx.play("bonus");
+    if (!this.skipBonus) sfx.play("bonus");
     this.syncHud();
     this.after(70, () => {
+      const effects = this.skipBonus ? silentBonus : sfx;
       const removed = new Set<number>();
       const kept = new Set<number>();
       const queue: number[] = [i];
@@ -1418,19 +1600,17 @@ export class Game {
         const k = queue.shift() as number;
         if (seen.has(k)) continue;
         seen.add(k);
-        this.activate(k, removed, kept, queue, p.t, sfx);
+        this.activate(k, removed, kept, queue, p.t, quietMatch);
       }
-      this.applyClear({ removed, kept }, sfx, i);
+      this.applyClear({ removed, kept }, effects, i);
     });
   }
 
-  finishWin(sfx: Sfx): void {
+  finishWin(): void {
     this.phase = "over";
     this.winSettled = true;
     this.completeCollectGoals();
     this.overlay = this.level >= MAX_LEVEL ? "allclear" : "win";
-    sfx.play("win");
-    sfx.play("star");
     this.confettiUntil = this.time + 1400;
     for (let k = 0; k < 40; k++) this.burst(rand(N * N), ["#FF9FC0", "#FFE08A", "#A8E6A1", "#C9A8FF"][k % 4], 2, 1.6);
     this.hooks.onBonusProgress?.({ level: this.level, score: this.score, stars: Math.max(1, this.currentStars()) });
@@ -1438,8 +1618,12 @@ export class Game {
     this.hooks.onSettled?.();
   }
 
-  reshuffle(sfx: Sfx): void {
-    this.banner("小动物们重新排队啦", "没有可以交换的组合，帮它们换个位置～", "#8FB8E8", 1700);
+  reshuffle(sfx: Sfx, source: "auto" | "item" = "auto"): void {
+    this.selected = null;
+    this.hint = null;
+    if (this.phase !== "bonus") this.phase = "busy";
+    if (source === "item") this.banner("洗牌成功", "小动物们重新排好队啦～", "#8FB8E8", 1200);
+    else this.banner("自动洗牌", "暂时没有可交换的组合，本次不消耗道具", "#8FB8E8", 1700);
     sfx.play("shuffle");
     const pieces: Piece[] = [];
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
@@ -1534,7 +1718,21 @@ export class Game {
     this.floats = this.floats.filter((f) => now - f.t0 < f.life);
     this.beams = this.beams.filter((b) => now - b.t0 < 640);
     this.rings = this.rings.filter((b) => now - b.t0 < 760);
-    this.banners = this.banners.filter((b) => now - b.t0 < b.life);
+    if (this.fusion && now - this.fusion.t0 >= FUSION_MS) this.fusion = null;
+    if (this.skillMarks && now - this.skillMarks.t0 >= 660) this.skillMarks = null;
+    if (this.streak && now >= this.streakUntil && this.phase !== "busy") {
+      this.streak = undefined;
+      this.syncHud();
+    }
+    if (this.celebrateUntil && now >= this.celebrateUntil) {
+      this.celebrateUntil = 0;
+      this.syncHud();
+    }
+    if (this.banners.length) {
+      const latest = this.banners.at(-1);
+      this.banners = this.banners.filter((b) => now - b.t0 < b.life);
+      if (this.banners.at(-1) !== latest) this.syncHud();
+    }
     this.shake = Math.max(0, this.shake - step * 2.2);
     this.idleAnims = this.idleAnims.filter((a) => now - a.t0 < a.dur);
     if (this.phase === "idle" && now > this.nextIdleAt) {
@@ -1547,74 +1745,22 @@ export class Game {
         this.idleAnims.push({ cell, kind: 1, t0: now, dur: 900 + rand(400) });
       }
     }
-    if (this.phase === "idle" && this.mode === "level" && this.moves <= 3 && !this.goalsDone() && !this.hint) {
+    if (this.phase !== "idle" || this.aimMode !== "none") {
+      this.hint = null;
+    } else if (!this.hint && !this.pointer &&
+        ((this.mode === "level" && this.moves <= 3 && !this.goalsDone()) || now - this.lastAction > 5000)) {
       this.hint = this.findHint();
-    } else if (this.phase === "idle" && !this.hint && now - this.lastAction > 5000) {
-      this.hint = this.findHint();
+      this.syncHud();
     }
-    if (this.phase !== "idle") this.hint = null;
   }
 
-  drawBackground(ctx: CanvasRenderingContext2D, now: number): void {
-    const g = ctx.createLinearGradient(0, 0, LOGICAL, LOGICAL);
-    g.addColorStop(0, "#FFF1F6");
-    g.addColorStop(0.5, "#FFF8EC");
-    g.addColorStop(1, "#F1F6FF");
-    rr(ctx, 0, 0, LOGICAL, LOGICAL, 22);
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.save();
-    rr(ctx, 0, 0, LOGICAL, LOGICAL, 22);
-    ctx.clip();
-    drawCloud(ctx, 48, 36, 28);
-    drawCloud(ctx, 340, 58, 24);
-    drawCloud(ctx, 300, 350, 30);
-    for (let i = 0; i < 8; i++) {
-      drawPaw(ctx, 30 + (i * 47) % 350, 70 + (i * 83) % 300, 9, i % 2 ? "rgba(255,170,196,0.16)" : "rgba(201,168,255,0.14)");
-    }
-    ctx.restore();
-    for (let r = 0; r < N; r++)
-      for (let c = 0; c < N; c++) {
-        const x = c * CELL + 2.5;
-        const y = r * CELL + 2.5;
-        rr(ctx, x, y, CELL - 5, CELL - 5, 12);
-        ctx.fillStyle = (r + c) % 2 === 0 ? "rgba(255,255,255,0.62)" : "rgba(255,214,230,0.38)";
-        ctx.fill();
-        const portal = this.portalAt(r, c);
-        if (portal) {
-          ctx.save();
-          ctx.translate(c * CELL + CELL / 2, r * CELL + CELL / 2);
-          const kind = portal.enter.r === r && portal.enter.c === c ? "in" : "out";
-          drawPortalMark(ctx, (CELL - 7) / 2, kind, now);
-          ctx.restore();
-        }
-      }
-    ctx.save();
-    rr(ctx, 0, 0, LOGICAL, LOGICAL, 22);
-    ctx.clip();
-    for (let i = 0; i < 10; i++) {
-      const x = ((i * 97) % LOGICAL) + Math.sin(now / 1500 + i) * 6;
-      const y = ((i * 53) % LOGICAL) + Math.cos(now / 1700 + i) * 6;
-      ctx.globalAlpha = 0.16;
-      ctx.fillStyle = i % 2 ? "#FF9FC0" : "#C9A8FF";
-      if (i % 3 === 0) {
-        heartPath(ctx, x, y, 10);
-        ctx.fill();
-      } else {
-        sparklePath(ctx, x, y, 6);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-
-  drawPiece(ctx: CanvasRenderingContext2D, p: Piece, now: number): void {
+  drawPiece(ctx: CanvasRenderingContext2D, p: Piece, now: number, cell: { r: number; c: number }): void {
     const pos = this.pos.get(p.id);
     if (!pos) return;
     let x = (pos.x + 0.5) * CELL;
     let y = (pos.y + 0.5) * CELL;
     const seed = (p.id * 37) % 100;
-    const breath = 1 + 0.025 * Math.sin(now / 520 + seed);
+    const breath = this.reducedMotion ? 1 : 1 + 0.012 * Math.sin(now / 520 + seed);
     let sx = breath;
     let sy = breath;
     if (p.sp === "heart") {
@@ -1675,12 +1821,11 @@ export class Game {
     const happy = popping && popQ >= 0.18;
     const blinkPhase = (now + seed * 40) % 3400;
     const blink = popping ? popQ < 0.18 : blinkPhase < 130;
-    const cell = this.cellOf(p.id);
-    const cellIndex = cell ? cell.r * N + cell.c : -1;
-    const idle = this.idleAnims.find((a) => a.cell === cellIndex);
+    const cellIndex = cell.r * N + cell.c;
+    const idle = this.reducedMotion ? null : this.idleAnims.find((a) => a.cell === cellIndex);
     const idleQ = idle ? clamp((now - idle.t0) / idle.dur, 0, 1) : 0;
     const hinted = this.hint && cellIndex >= 0 ? this.hint.includes(cellIndex) : false;
-    if (hinted && !popping) {
+    if (hinted && !popping && !this.reducedMotion) {
       const k = 0.08 * (0.5 + 0.5 * Math.sin(now / 160));
       sx += k;
       sy += k;
@@ -1693,7 +1838,6 @@ export class Game {
     ctx.translate(x, y + landY);
     ctx.scale(sx, sy);
 
-    const pal = p.sp === "rainbow" ? null : PALETTES[p.t];
     if (p.sp === "row" || p.sp === "col") {
       drawPulseHalo(ctx, half, size, now, seed, "#FFFFFF", "#FF8FB5");
     } else if (p.sp === "heart") {
@@ -1702,29 +1846,7 @@ export class Game {
       drawRainbowStarburst(ctx, half, now);
       drawPulseHalo(ctx, half, size, now, seed, "#FFFFFF", "#C9A8FF");
     }
-    rr(ctx, -half + 1, -half + 4, size, size, 13);
-    ctx.fillStyle = "rgba(120,70,90,0.22)";
-    ctx.fill();
-    rr(ctx, -half, -half + 2, size, size, 13);
-    ctx.fillStyle = "rgba(190,120,150,0.16)";
-    ctx.fill();
-    rr(ctx, -half, -half, size, size, 13);
-    if (pal) {
-      ctx.fillStyle = pal.tile;
-      ctx.fill();
-      if (p.sp === "none") {
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = pal.tileEdge;
-        ctx.stroke();
-      }
-    } else {
-      const g = ctx.createLinearGradient(-half, -half, half, half);
-      g.addColorStop(0, "#FFE6F2");
-      g.addColorStop(0.5, "#EFE6FF");
-      g.addColorStop(1, "#E0F2FF");
-      ctx.fillStyle = g;
-      ctx.fill();
-    }
+    drawTile(ctx, p.sp === "rainbow" ? 6 : p.t);
 
     if (p.sp === "row" || p.sp === "col") {
       ctx.save();
@@ -1801,13 +1923,8 @@ export class Game {
       ctx.globalAlpha = Math.max(0, alpha);
     }
 
-    ctx.fillStyle = "rgba(255,255,255,0.55)";
-    ellipse(ctx, -half * 0.42, -half * 0.62, half * 0.36, half * 0.16, -0.35);
-    ctx.fill();
-
-    const R = CELL * 0.3;
+    const R = CELL * .3;
     ctx.save();
-    ctx.translate(0, 2);
     if (p.sp === "rainbow") drawRainbowStar(ctx, R * 1.05, now, blink);
     else {
       const worn = p.t >= 0 ? this.hooks.getWorn?.(p.t) ?? "none" : "none";
@@ -1871,9 +1988,9 @@ export class Game {
       ctx.stroke();
       ctx.restore();
     }
-    if (hinted && !popping) {
+    if (hinted && !popping && this.selected !== cellIndex) {
       ctx.save();
-      ctx.strokeStyle = "rgba(255,180,60," + (0.5 + 0.5 * Math.sin(now / 160)).toFixed(3) + ")";
+      ctx.strokeStyle = "rgba(255,171,32," + (0.8 + 0.2 * Math.sin(now / 160)).toFixed(3) + ")";
       ctx.lineWidth = 3.5;
       rr(ctx, x - half - 1, y - half - 1, size + 2, size + 2, 14);
       ctx.stroke();
@@ -1883,12 +2000,13 @@ export class Game {
 
   draw(ctx: CanvasRenderingContext2D, now: number): void {
     ctx.save();
-    if (this.shake > 0) ctx.translate((Math.random() - 0.5) * 8 * this.shake, (Math.random() - 0.5) * 8 * this.shake);
-    this.drawBackground(ctx, now);
+    if (this.shake > 0 && !this.reducedMotion) ctx.translate(Math.sin(now * .087) * 3 * this.shake, Math.cos(now * .054) * 2 * this.shake);
+    drawTray(ctx, chapterOf(this.level).id);
     ctx.save();
     rr(ctx, 0, 0, LOGICAL, LOGICAL, 22);
     ctx.clip();
     for (const b of this.beams) {
+      if (this.reducedMotion) break;
       const q = clamp((now - b.t0 - b.delay) / 380, 0, 1);
       if (now - b.t0 < b.delay) continue;
       ctx.save();
@@ -1915,6 +2033,7 @@ export class Game {
       ctx.restore();
     }
     for (const rg of this.rings) {
+      if (this.reducedMotion) break;
       if (now - rg.t0 < rg.delay) continue;
       const q = clamp((now - rg.t0 - rg.delay) / 640, 0, 1);
       const fade = q < 0.15 ? q / 0.15 : 1 - (q - 0.15) / 0.85;
@@ -1936,19 +2055,56 @@ export class Game {
       }
       ctx.restore();
     }
-    const pieces: Piece[] = [];
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
       const p = this.grid[r][c];
-      if (p) pieces.push(p);
+      if (p) this.drawPiece(ctx, p, now, { r, c });
     }
-    for (const p of pieces) this.drawPiece(ctx, p, now);
+    // Portals belong to the board, not to the moving animal on top.
+    for (const pair of this.portals) {
+      for (const kind of ["in", "out"] as const) {
+        const {r, c} = kind === "in" ? pair.enter : pair.exit;
+        ctx.save();
+        ctx.translate((c + .5) * CELL, (r + .5) * CELL);
+        drawPortalMark(ctx, CELL / 2 - 2, kind, this.reducedMotion ? 0 : now);
+        ctx.restore();
+      }
+    }
 
-    for (const pt of this.particles) {
+    if (this.hint && this.phase === "idle" && this.overlay === "none" && this.aimMode === "none") {
+      const [a, b] = this.hint;
+      ctx.save();
+      ctx.translate((this.cx(a) + this.cx(b)) / 2, (this.cy(a) + this.cy(b)) / 2);
+      if (Math.abs(a - b) === N) ctx.rotate(Math.PI / 2);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(-7, -4);
+      ctx.lineTo(-11, 0);
+      ctx.lineTo(-7, 4);
+      ctx.moveTo(-11, 0);
+      ctx.lineTo(11, 0);
+      ctx.moveTo(7, -4);
+      ctx.lineTo(11, 0);
+      ctx.lineTo(7, 4);
+      ctx.strokeStyle = "#FFFDF5";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.strokeStyle = "#C76509";
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Sample the existing particles evenly across the board on heavy clears.
+    // The render budget must never influence the random sequence for drops.
+    const stride = Math.max(1, Math.ceil(this.particles.length / (this.fusion ? 64 : 140)));
+    for (let k = 0; !this.reducedMotion && k < this.particles.length; k += stride) {
+      const pt = this.particles[k];
       if (pt.delay > 0) continue;
       const q = clamp(pt.life / pt.max, 0, 1);
       const grow = q < 0.18 ? easeOutBack(q / 0.18) : 1 - 0.45 * ((q - 0.18) / 0.82);
       ctx.save();
-      ctx.globalAlpha = q < 0.65 ? 1 : 1 - (q - 0.65) / 0.35;
+      ctx.globalAlpha = clamp((.85 - q) / .52, 0, 1) * (this.fusion ? .48 : .88);
       ctx.translate(pt.x, pt.y);
       ctx.rotate(pt.rot);
       ctx.scale(Math.max(0.01, grow), Math.max(0.01, grow));
@@ -1981,52 +2137,40 @@ export class Game {
       ctx.restore();
     }
 
+    if (this.fusion) drawFusion(ctx, this.fusion, now, this.reducedMotion);
+    if (this.skillMarks) drawSkillMarks(ctx, this.skillMarks.cells, now - this.skillMarks.t0, this.reducedMotion);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (const f of this.floats) {
       if (now < f.t0) continue;
       const q = clamp((now - f.t0) / f.life, 0, 1);
       ctx.save();
-      ctx.globalAlpha = q < 0.72 ? 1 : 1 - (q - 0.72) / 0.28;
-      const intro = q < 0.24 ? easeOutBack(q / 0.24) : 1;
-      ctx.translate(f.x, f.y - (f.style === "combo" ? q * 22 : q * 34));
+      ctx.globalAlpha = Math.min(1, (1 - q) / .4);
+      const intro = !this.reducedMotion && q < 0.21 ? easeOutBack(q / 0.21) : 1;
+      ctx.translate(f.x, Math.max(f.size * .64, f.y - (this.reducedMotion ? 0 : easeOutCubic(q) * 32)));
+      if (!this.reducedMotion) ctx.rotate(f.tilt * (1 - q));
       ctx.scale(Math.max(0.01, intro), Math.max(0.01, intro));
       ctx.font = (f.style === "combo" ? 900 : 800) + " " + f.size + "px " + CUTE_FONT;
+      ctx.lineJoin = "round";
       ctx.lineWidth = 7;
       ctx.strokeStyle = "#FFFFFF";
       ctx.strokeText(f.text, 0, 0);
-      ctx.fillStyle = f.style === "combo" ? "#F25C92" : "#E8558A";
+      ctx.fillStyle = f.style === "combo" ? f.color : "#DF407F";
       ctx.fillText(f.text, 0, 0);
-      ctx.restore();
-    }
-    for (const b of this.banners) {
-      const q = clamp((now - b.t0) / b.life, 0, 1);
-      const inP = clamp(q / 0.18, 0, 1);
-      const outP = q > 0.8 ? (q - 0.8) / 0.2 : 0;
-      ctx.save();
-      ctx.globalAlpha = 1 - outP;
-      ctx.translate(LOGICAL / 2, LOGICAL * 0.5);
-      const s = easeOutBack(inP);
-      ctx.scale(s, s);
-      const w = LOGICAL * 0.82;
-      const h = b.sub ? 74 : 56;
-      rr(ctx, -w / 2, -h / 2, w, h, 24);
-      ctx.fillStyle = "rgba(255,255,255,0.96)";
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = b.color;
-      ctx.stroke();
-      ctx.fillStyle = "#D94F82";
-      ctx.font = "800 24px " + CUTE_FONT;
-      ctx.fillText(b.text, 0, b.sub ? -12 : 0);
-      if (b.sub) {
-        ctx.fillStyle = "#8A6A78";
-        ctx.font = "600 14px " + CUTE_FONT;
-        ctx.fillText(b.sub, 0, 18);
+      if (f.style === "combo" && !this.reducedMotion) {
+        const width = ctx.measureText(f.text).width / 2;
+        for (const sign of [-1, 1]) {
+          sparklePath(ctx, sign * (width + 10), sign * (-5), 8 * (1 - q));
+          ctx.strokeStyle = "#FFFFFF";
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.fillStyle = "#FFB423";
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
-    if (now < this.confettiUntil) {
+    if (!this.reducedMotion && now < this.confettiUntil) {
       for (let i = 0; i < 18; i++) {
         const q = 1 - (this.confettiUntil - now) / 1600;
         const x = ((i * 53) % LOGICAL) + Math.sin(now / 200 + i) * 10;
@@ -2057,6 +2201,9 @@ export class Game {
     if (this.overlay !== "none") return;
     if (this.phase !== "idle" && this.aimMode !== mode) return;
     this.aimMode = this.aimMode === mode ? "none" : mode;
+    this.hint = null;
+    this.pointer = null;
+    this.lastAction = this.time;
     this.selected = null;
     this.syncHud(true);
   }
@@ -2090,33 +2237,37 @@ export class Game {
     this.syncHud(true);
   }
 
-  playComboFeedback(at: number, gained: number, n: number, sx: number, sy: number, sfx: Sfx): void {
-    const cxp = n > 0 ? clamp(sx / n, 46, LOGICAL - 46) : this.cx(at);
-    const cyp = n > 0 ? clamp(sy / n, 28, LOGICAL - 28) : this.cy(at);
+  playComboFeedback(at: number, gained: number, n: number, sx: number, sy: number, hit = this.combo): void {
+    const big = hit >= 2 || n >= 8;
+    const margin = big ? 72 : 46;
+    const cxp = clamp(n ? sx / n : this.cx(at), margin, LOGICAL - margin);
+    let cyp = clamp(n ? sy / n : this.cy(at), 42, LOGICAL - 30);
+    // Avoid stamping two scores over each other in a vertical cascade.
+    if (this.floats.some(f => Math.abs(f.x - cxp) < 78 && Math.abs(f.y - cyp) < 36)) {
+      cyp += cyp < LOGICAL - 78 ? 42 : -44;
+    }
     this.floats.push({
       x: cxp,
       y: cyp,
       text: "+" + gained,
-      color: "#FFFFFF",
-      t0: this.time + 40,
-      life: 900,
-      size: 18,
-      style: "score",
-      tilt: 0,
+      color: hit >= 7 || n > 30 ? "#B96804" : hit >= 4 || n >= 12 ? "#7744CC" : "#DC386E",
+      t0: this.time + (this.fusion ? 100 : 25),
+      life: big ? 735 : 615,
+      size: big ? Math.min(31, 22 + hit * 1.6 + (n >= 12 ? 3 : 0)) : 18,
+      style: big ? "combo" : "score",
+      tilt: big ? -.11 : 0,
     });
     if (this.combo >= 4 && this.combo <= 6) {
-      sfx.play("pop", this.combo);
       for (let k = 0; k < 8 + this.combo; k++) {
         this.burst(at, MACARON[k % MACARON.length], 1, 1.25, "#FFE6F2", 0.01);
       }
     }
-    if (this.combo >= 7) {
-      this.shake = Math.max(this.shake, 0.62);
+    if (hit >= 7) {
+      if (!this.reducedMotion) this.shake = Math.max(this.shake, 0.62);
       this.celebrateUntil = this.time + 1400;
       this.confettiUntil = Math.max(this.confettiUntil, this.time + 1400);
-      const word = COMBO_WORDS[Math.min(COMBO_WORDS.length - 1, this.combo - 2)];
-      this.banner(word, this.combo + " 连击！", "#8E74E0", 1100);
-      sfx.play("praise", this.combo);
+      const word = COMBO_WORDS[Math.min(COMBO_WORDS.length - 1, hit - 2)];
+      this.banner(word, hit + " 连击！", "#8E74E0", 1100);
       for (let k = 0; k < 22; k++) this.burst(at, MACARON[k % MACARON.length], 1, 1.9, "#FFE79A", 0.02);
     }
   }
@@ -2133,6 +2284,7 @@ export class Game {
 
   hammerAt(cell: number, sfx: Sfx): boolean {
     if (this.phase !== "idle" || this.overlay !== "none") return false;
+    this.resetFeedback();
     const r = Math.floor(cell / N);
     const c = cell % N;
     this.popBubble(r, c, sfx);
@@ -2177,6 +2329,7 @@ export class Game {
       this.syncHud(true);
       return false;
     }
+    this.resetFeedback();
     p.sp = rand(3) === 0 ? "heart" : rand(2) === 0 ? "row" : "col";
     p.appearAt = this.time;
     sfx.play("special");
@@ -2188,15 +2341,15 @@ export class Game {
 
   shuffleBoard(sfx: Sfx): boolean {
     if (this.phase !== "idle" || this.overlay !== "none") return false;
-    this.phase = "busy";
-    this.banner("洗牌成功", "小动物们重新排好队啦～", "#8FB8E8", 1200);
-    this.reshuffle(sfx);
+    this.resetFeedback();
+    this.reshuffle(sfx, "item");
     this.hooks.onSettled?.();
     return true;
   }
 
   openGift(sfx: Sfx): boolean {
     if (this.phase !== "idle" || this.overlay !== "none") return false;
+    this.resetFeedback();
     const spots: number[] = [];
     for (let i = 0; i < N * N; i++) {
       const p = this.grid[Math.floor(i / N)][i % N];
@@ -2235,12 +2388,14 @@ export class Game {
     const cell = spots[rand(spots.length)];
     const p = this.grid[Math.floor(cell / N)][cell % N];
     if (!p) return false;
+    this.skillMarks?.cells.push(cell);
     p.sp = sp;
     p.appearAt = this.time;
     return true;
   }
 
   blastCells(cells: number[], sfx: Sfx): void {
+    this.skillMarks?.cells.push(...new Set(cells));
     const removed = new Set<number>();
     const kept = new Set<number>();
     const queue: number[] = [];
@@ -2265,10 +2420,15 @@ export class Game {
       return false;
     }
     const info = this.hooks.getCompanion?.() ?? { pet: 0, level: 1, rare: null };
+    this.resetFeedback();
+    this.skillMarks = { cells: [], t0: this.time };
+    this.hint = null;
+    this.selected = null;
+    this.lastAction = this.time;
     this.skillCharge = 0;
     this.hooks.onSkillCharge?.(0);
     sfx.play("cheer");
-    const boost = info.level >= 4 ? 2 : info.level >= 2 ? 1 : 0;
+    const { name, description, boost } = companionSkill(info.pet, info.level);
     if (info.rare) {
       this.banner("稀有萌宠技能", "星光连消降临！", "#8E74E0", 1300);
       const cells: number[] = [];
@@ -2289,7 +2449,7 @@ export class Game {
       this.placeSpecial(rand(2) === 0 ? "row" : "col");
       this.placeSpecial(rand(2) === 0 ? "row" : "col");
       if (boost) this.placeSpecial("heart");
-      this.banner("草莓爱心", "小兔送来条纹与爱心～", "#FF8FB1", 1200);
+      this.banner(name, description, "#FF8FB1", 1200);
       this.syncHud(true);
       this.hooks.onSettled?.();
       return true;
@@ -2326,20 +2486,25 @@ export class Game {
         cells.push(bestR * N + k);
         cells.push(k * N + bestC);
       }
-      this.banner("奶油猫爪", "横扫一整行和一整列！", "#F2B98A", 1200);
+      this.banner(name, "横扫一整行和一整列！", "#F2B98A", 1200);
       this.blastCells(cells, sfx);
       this.hooks.onSettled?.();
       return true;
     }
     if (info.pet === 2) {
-      let br = 3;
-      let bc = 3;
+      const rad = boost ? 2 : 1;
+      let br = rad;
+      let bc = rad;
       let best = -1;
-      for (let r = 1; r < N - 1; r++)
-        for (let c = 1; c < N - 1; c++) {
+      for (let r = rad; r < N - rad; r++)
+        for (let c = rad; c < N - rad; c++) {
           let n = 0;
-          for (let dr = -1; dr <= 1; dr++)
-            for (let dc = -1; dc <= 1; dc++) if (this.grid[r + dr][c + dc]) n++;
+          for (let y = r - rad; y <= r + rad; y++)
+            for (let x = c - rad; x <= c + rad; x++) {
+              const piece = this.grid[y][x];
+              if (this.ice[y][x] || this.honey[y][x] || this.bubbles[y][x] || this.chains[y][x]) n += 3;
+              if (piece && this.goals.some((g) => g.kind === "animal" && g.n > 0 && g.t === piece.t)) n++;
+            }
           if (n > best) {
             best = n;
             br = r;
@@ -2347,43 +2512,37 @@ export class Game {
           }
         }
       const cells: number[] = [];
-      const rad = boost ? 2 : 1;
-      for (let dr = -rad; dr <= rad; dr++)
-        for (let dc = -rad; dc <= rad; dc++) {
-          const rr = br + dr;
-          const cc = bc + dc;
-          if (rr >= 0 && cc >= 0 && rr < N && cc < N) cells.push(rr * N + cc);
-        }
-      this.banner("蜂蜜爆破", "甜蜜 3×3 大范围开花！", "#D2A77E", 1200);
+      for (let y = br - rad; y <= br + rad; y++)
+        for (let x = bc - rad; x <= bc + rad; x++) cells.push(y * N + x);
+      this.banner(name, boost ? "甜蜜 5×5 大范围开花！" : "甜蜜 3×3 大范围开花！", "#D2A77E", 1200);
       this.blastCells(cells, sfx);
       this.hooks.onSettled?.();
       return true;
     }
     if (info.pet === 3) {
-      const need = this.goals.find((g) => g.kind === "animal" && g.n > 0);
-      const cells: number[] = [];
-      if (need) {
-        for (let i = 0; i < N * N && cells.length < 5 + boost; i++) {
-          const p = this.grid[Math.floor(i / N)][i % N];
-          if (p && p.t === need.t) cells.push(i);
+      const targets: number[] = [];
+      const obstacles: number[] = [];
+      const other: number[] = [];
+      for (let r = 0; r < N; r++)
+        for (let c = 0; c < N; c++) {
+          const p = this.grid[r][c];
+          if (!p) continue;
+          const cell = r * N + c;
+          if (this.goals.some((g) => g.kind === "animal" && g.n > 0 && g.t === p.t)) targets.push(cell);
+          else if (this.ice[r][c] || this.honey[r][c] || this.bubbles[r][c] || this.chains[r][c]) obstacles.push(cell);
+          else other.push(cell);
         }
-      }
-      if (cells.length < 3) {
-        for (let r = 0; r < N && cells.length < 3 + boost; r++)
-          for (let c = 0; c < N && cells.length < 3 + boost; c++) {
-            if (this.ice[r][c] > 0 || this.honey[r][c] || this.bubbles[r][c] || this.chains[r][c]) cells.push(r * N + c);
-          }
-      }
-      this.banner("抹茶跳跃", "小蛙清掉最需要的目标！", "#9CD79A", 1200);
-      if (cells.length) this.blastCells(cells, sfx);
-      else this.syncHud(true);
+      const cells = [...targets, ...obstacles];
+      while (cells.length < 5 + boost && other.length) cells.push(other.splice(rand(other.length), 1)[0]);
+      this.banner(name, "小蛙跳过的格子一起消除！", "#9CD79A", 1200);
+      this.blastCells(cells.slice(0, 5 + boost), sfx);
       this.hooks.onSettled?.();
       return true;
     }
     if (info.pet === 4) {
       this.placeSpecial("rainbow");
       if (boost) this.placeSpecial("rainbow");
-      this.banner("柠檬彩虹", "彩色彩虹星星出现啦！", "#EED27A", 1200);
+      this.banner(name, description, "#EED27A", 1200);
       this.syncHud(true);
       this.hooks.onSettled?.();
       return true;
@@ -2399,7 +2558,7 @@ export class Game {
       const p = this.grid[Math.floor(i / N)][i % N];
       if (p && p.t === color) cells.push(i);
     }
-    this.banner("芋泥连锁", "同色萌宠一起连爆！", "#BCAAEF", 1200);
+    this.banner(name, "同色萌宠一起连爆！", "#BCAAEF", 1200);
     this.blastCells(cells, sfx);
     this.hooks.onSettled?.();
     return true;

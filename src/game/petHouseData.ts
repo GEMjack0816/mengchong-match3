@@ -153,10 +153,10 @@ export const ACTION_LINES: Record<string, string[]> = {
 };
 
 export const COMPANION_CHEERS: Record<number, string[]> = {
-  2: ["加油加油！", "连击开始啦～"],
-  3: ["哇塞！太厉害啦～", "再来一次！"],
-  5: ["超厉害！我跳起来啦！", "金色连击闪闪的！"],
-  8: ["无敌萌神！我要欢呼！", "星星都为你亮起来啦！"],
+  2: ["接住啦，再来！", "连起来啦！"],
+  3: ["还有还有！", "一口气消了三次！"],
+  5: ["好厉害，一起跳！", "哇，还在连消！"],
+  8: ["这么多！爪子都数不过来啦", "满天星星都为你亮啦！"],
 };
 
 export const COMPANION_LOSE = [
@@ -210,6 +210,20 @@ export function sanitizeItems(raw: unknown): ItemInventory {
   return { hammer: n("hammer"), shuffle: n("shuffle"), wand: n("wand"), gift: n("gift") };
 }
 
+export function companionSkill(pet: number, level: number) {
+  const boost = level >= 4 ? 2 : level >= 2 ? 1 : 0;
+  const skills = [
+    ["草莓爱心", boost ? "生成 2 只条纹萌宠和 1 颗爱心炸弹" : "生成 2 只条纹萌宠"],
+    ["奶油猫爪", "清除一行和一列，优先选择目标萌宠多的地方"],
+    ["蜂蜜爆破", "炸开一片 " + (boost ? "5×5" : "3×3") + " 的区域，优先清理障碍"],
+    ["抹茶跳跃", "跳到最多 " + (5 + boost) + " 个格子，优先清理目标萌宠和障碍"],
+    ["柠檬彩虹", "生成 " + (boost ? 2 : 1) + " 颗彩虹星星"],
+    ["芋泥连锁", "选中数量最多的一种萌宠，最多消除 " + (6 + boost * 2) + " 只"],
+  ];
+  const [name, description] = skills[pet] ?? skills[0];
+  return { name, description, boost };
+}
+
 export function skillChargeGain(level: number, animals: number): number {
   const rate = level >= 4 ? 7 : level >= 2 ? 5.5 : 4.2;
   return Math.min(SKILL_MAX, Math.round(animals * rate));
@@ -227,6 +241,14 @@ export function chestReward(level: number): { fish: number; coins: number; item?
 
 export function challengeBonus(): { fish: number; coins: number } {
   return { fish: 8, coins: 48 };
+}
+
+export const DAILY_PAY = { quest: { coins: 16, fish: 3 }, bonus: { coins: 30, fish: 6 } } as const;
+
+export function dailyClaimCount(daily: DailyState): number {
+  const completed = daily.quests.filter((q) => q.progress >= q.target);
+  return completed.filter((q) => !q.claimed).length +
+    (completed.length === daily.quests.length && !daily.outfitClaimed ? 1 : 0);
 }
 
 export function defaultDaily(date = localDateKey()): DailyState {
