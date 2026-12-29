@@ -8,7 +8,7 @@ import { ChapterScene } from "./components/ChapterScene";
 import { AnimalAvatar, ObstacleIcon } from "./components/AnimalAvatar";
 import { DailyQuestModal } from "./components/DailyQuestModal";
 import { WalletAmount } from "./components/Icons";
-import { BoardNavIcon, DailyNavIcon, HouseNavIcon, MapNavIcon } from "./components/NavIcons";
+import { BoardNavIcon, DailyNavIcon, HouseNavIcon, MapNavIcon, SoundIcon, ItemIcon } from "./components/NavIcons";
 import { PetHouseModal } from "./components/PetHouseModal";
 import { Sfx } from "./game/audio";
 import { TUTORIALS, chapterOf } from "./game/chapters";
@@ -948,10 +948,7 @@ export default function AnimalMatchGame() {
     overflow: "hidden",
   };
   const pill: CSSProperties = {
-    background: pillBg,
-    border: "1px solid " + pillBorder,
-    borderRadius: 14,
-    padding: "4px 6px",
+    padding: "1px 3px",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -963,8 +960,8 @@ export default function AnimalMatchGame() {
   };
   const label: CSSProperties = { fontSize: 11, color: theme.text.secondary, lineHeight: "14px", whiteSpace: "nowrap" };
   const value: CSSProperties = {
-    fontSize: 18,
-    fontWeight: 700,
+    fontSize: 19,
+    fontWeight: 800,
     lineHeight: "22px",
     color: theme.text.primary,
     fontVariantNumeric: "tabular-nums",
@@ -1006,14 +1003,17 @@ export default function AnimalMatchGame() {
     >
       <ChapterScene chapter={chapter} />
       <div className="top-row">
-        <div className="game-logo">萌宠消消乐</div>
+        <div className="game-logo" aria-label="萌宠消消乐">
+          <AnimalAvatar t={0} size={42} />
+          {"萌宠消消乐".split("").map((ch,i) => <span key={i}>{ch}</span>)}
+        </div>
         <div className="top-actions">
           <div className="wallet-mini">
             <WalletAmount fish={house.fish} coins={house.coins} />
           </div>
           <div className="sound-wrap">
-            <button type="button" className="icon-btn sound-btn" onClick={toggleMute} data-testid="sound-toggle" aria-label="开关音效">
-              {muted ? "🔇" : "🔊"}
+            <button type="button" className="icon-btn sound-btn" aria-pressed={!muted} onClick={toggleMute} data-testid="sound-toggle" aria-label="开关音效">
+              <SoundIcon muted={muted} />
             </button>
           </div>
         </div>
@@ -1199,7 +1199,7 @@ export default function AnimalMatchGame() {
             onClick={() => useItem(id)}
             data-testid={"item-" + id}
           >
-            <span>{ITEM_META[id].emoji}</span>
+            <ItemIcon item={id} />
             <b>{ITEM_META[id].name}</b>
             <i data-testid={"item-count-" + id}>{house.items[id]}</i>
           </button>

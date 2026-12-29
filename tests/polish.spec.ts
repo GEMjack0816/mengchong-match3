@@ -92,6 +92,9 @@ test("room keeps its position while changing pets and clears a stale bedtime rea
   await play(page);
   await page.getByTestId("open-house").tap();
   const scene = page.getByTestId("pet-house-scene");
+  // Wait for the real projected hit targets. Retrying a tap on the hidden
+  // loading-state sofa can cause Playwright itself to scroll the sheet.
+  await expect(page.getByTestId("room-3d")).toHaveAttribute("data-ready","true",{timeout:10000});
   const top = (await scene.boundingBox())!.y;
   await page.getByTestId("room-sofa").tap();
   await expect(page.getByTestId("live-pet-1")).toHaveAttribute("data-pose","rest");

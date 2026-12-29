@@ -2,76 +2,89 @@ import { growthStage, type AccessoryId, type RarePetId } from "./types";
 
 // Each portrait fits a 100-unit square. Use the same self-contained artwork
 // in the board renderer, the room, the map, and the exported group photo.
-export type Expression = "open" | "laugh" | "blink";
+export type Expression = "open" | "laugh" | "blink" | "wink";
 
+// Warm top light, local colour, reflected bottom light and a darker contact edge.
+// Keep the silhouettes distinct even in a monochrome or very small board.
 const coats = [
-  ["#FFFDFC", "#FFF7F8", "#FFCBDE", "#C34976"],
-  ["#FFF2C7", "#FFBF63", "#F17B37", "#BB4E28"],
-  ["#FFDA98", "#C87D46", "#92402E", "#773A2E"],
-  ["#D8FE86", "#86DB60", "#35A46A", "#247556"],
-  ["#FFFFAC", "#FFDF43", "#FF9D20", "#C3731D"],
-  ["#EED8FF", "#BD9AFF", "#8863E4", "#6845B4"],
+  ["#fff9fa", "#ffb4d3", "#ff6da2", "#cc427a"],
+  ["#ffe6ad", "#ff9a51", "#ff713d", "#c34c28"],
+  ["#ffce8e", "#ca7644", "#995032", "#733132"],
+  ["#dcff9e", "#6fe898", "#25bf95", "#168767"],
+  ["#ffffb5", "#ffdf3f", "#ffb118", "#e4881a"],
+  ["#eedaff", "#ba9bff", "#9072fa", "#6244ba"],
 ];
 const mirror = (part: string) => part + '<g transform="translate(100 0) scale(-1 1)">' + part + "</g>";
 
-function features(t: number) {
-  switch (t) {
-    case 0: return mirror(`<path d="M24 43C10 13 24 -9 37 11Q43 20 42 36" fill="url(#fur)"/>
-      <path d="M30 36C20 4 33 3 36 27L36 34Z" fill="#FF86A9" stroke="none"/>`);
-    case 1: return mirror(`<path d="M11 49Q6 13 15 10Q21 8 43 29" fill="url(#fur)"/>
-      <path d="M17 37L17 21Q20 18 31 30Z" fill="#EA7060" stroke="none"/>`);
-    case 2: return mirror(`<circle cx="23" cy="26" r="17" fill="url(#fur)"/>
-      <circle cx="23" cy="26" r="10" fill="#773E30" stroke="#FFD9A4" stroke-width="2.8"/>`);
-    case 3: return mirror(`<circle cx="27" cy="33" r="21" fill="url(#fur)"/>`);
-    case 4: return `<path d="M46 32Q24 6 44 13Q38 -2 51 7L57 17Q72 4 68 17L59 31" fill="#FFC12E"/>`;
-    default: return mirror(`<path d="M16 49Q3 27 8 6Q19 4 44 31" fill="url(#fur)"/>
-      <path d="M20 40Q12 26 15 16L33 32Z" stroke="none" fill="#8051BF"/>
-      <path d="M20 39L17 25L25 31L25 26L31 35Z" stroke="none" fill="#FFDDF9"/>`);
-  }
-}
-
+// One continuous outline per animal avoids dark seams where the ears meet the head.
+const faces = [
+  "M15 40C3 13 14 -1 25 4Q35 8 41 26Q50 24 59 26C66 0 82 -4 88 10Q93 20 85 40C92 47 97 58 96 69C94 89 73 94 50 94S6 89 4 69Q3 54 15 40Z",
+  "M9 44Q5 15 13 9Q17 5 39 22Q50 20 61 22Q82 5 87 9Q95 14 91 44C113 92 66 94 50 94S-13 92 9 44Z",
+  "M12 43C-11 18 22 -6 37 19Q50 16 63 19C78 -6 111 18 88 43C105 87 75 94 50 94S-5 87 12 43Z",
+  "M11 43C3 13 34 2 45 24H55C66 2 97 13 89 43C112 88 75 94 50 94S-12 88 11 43Z",
+  "M39 20C31 13 31 6 44 10Q47 -2 56 12C70 4 69 13 61 20C83 24 95 45 95 62C95 84 75 94 50 94S5 84 5 62Q5 29 39 20Z",
+  "M10 47Q2 29 5 10Q7 2 15 7L38 25Q50 22 62 25L85 7Q93 2 95 10Q98 29 90 47L97 43Q99 55 93 63L98 61Q90 86 50 95Q10 86 2 61L7 63Q1 55 3 43Z",
+];
 function markings(t: number) {
   switch (t) {
-    case 0: return `<path d="M38 36Q46 24 53 33Q48 30 48 39Q44 34 38 36" fill="#FFBDCE"/>
-      <ellipse cx="50" cy="70" rx="20" ry="13" fill="#FFF"/>`;
-    case 1: return `<path d="M16 63Q35 64 41 51Q50 31 59 51Q65 64 84 63Q78 87 50 87Q22 87 16 63" fill="#FFF9E9"/>
-      <path d="M35 27L40 40M50 23V34M65 27L60 40" stroke="#CE612E" stroke-width="6"/>
-      ${mirror('<path d="M9 55L19 58M10 68L19 66" stroke="#B95427" stroke-width="4"/>')}`;
-    case 2: return `<ellipse cx="50" cy="67" rx="21" ry="17" fill="#FFE5BC"/>
-      ${mirror('<path d="M25 40Q30 36 35 38" fill="none" stroke="#83412E" stroke-width="3.4"/>')}`;
-    case 3: return `<path d="M12 65Q46 52 88 65Q78 87 50 87Q21 87 12 65" fill="#F2FFD0"/>
-      ${mirror('<circle cx="27" cy="33" r="15.5" fill="white"/><circle cx="45" cy="51" r="2" fill="#468653"/>')}`;
-    case 4: return '<path d="M33 33Q45 24 59 29" fill="none" stroke="#FFFBC0" stroke-width="5"/>';
-    default: return `<path d="M7 53Q31 43 50 65Q69 43 93 53Q88 82 50 88Q12 82 7 53" fill="#FFF6FF"/>
-      <path d="M50 25L58 36L50 45L42 36Z" fill="#FAEBFF"/>
-      ${mirror('<path d="M22 42L32 38" fill="none" stroke="#7151B5" stroke-width="3.6"/>')}`;
+    case 0: return mirror(`<path d="M22 35C3 1 28 4 32 29Z" fill="#f477a2"/>
+        <path d="M22 33Q15 16 21 15Q25 15 28 31" fill="#ff9ab8"/>`) +
+      '<path d="M10 67C14 39 32 53 41 46Q50 40 59 46C68 53 86 39 90 67C95 96 5 96 10 67" fill="url(#milk)"/>';
+    case 1: return mirror(`<path d="M16 36L15 20Q15 14 20 17L32 26Z" fill="#e86653"/>
+        <path d="M17 33L18 21L27 27Z" fill="#ffa28b"/>
+        <path d="M31 25L38 38Q42 42 41 37L39 21Z" fill="#d95622"/>
+        <path d="M1 50L19 55L2 59M1 62L15 65L2 71" fill="#d95622"/>`) +
+      `<path d="M45 20Q50 52 55 20" fill="#d95622"/>
+       <path d="M4 64Q29 67 40 51Q50 36 60 51Q71 67 96 64Q87 94 50 91Q13 94 4 64" fill="url(#milk)"/>`;
+    case 2: return mirror(`<circle cx="21" cy="25" r="11" fill="#ffca87"/>
+       <circle cx="21" cy="26" r="8.5" fill="#99462f"/>
+       <path d="M23 41Q27 37 32 39" stroke="#ffe5a8" stroke-width="4" fill="none"/>`) +
+      '<ellipse cx="50" cy="68" rx="21" ry="18" fill="url(#milk)"/>';
+    case 3: return `<path d="M9 73Q21 62 50 69Q79 62 91 73Q80 94 50 92Q20 94 9 73" fill="#e5ffba"/>
+      ${mirror('<circle cx="29" cy="34" r="15" fill="#feffec"/><ellipse cx="45" cy="49" rx="1.9" ry="2.4" fill="#268160"/>')}`;
+    case 4: return `<path d="M37 22Q48 17 63 22L58 29Q46 25 37 28Z" fill="#fff9a7"/>
+      <path d="M12 71Q25 61 50 65Q75 61 88 71Q81 90 50 90Q19 90 12 71" fill="#fff895" opacity=".7"/>`;
+    default: return mirror(`<path d="M17 44L11 15Q10 11 16 16L35 30Z" fill="#724cba"/>
+       <path d="M18 42L16 26L23 32L26 27L31 36Z" fill="#ffd7fb"/>`) +
+      `<path d="M2 55Q23 50 39 59Q50 67 61 59Q77 50 98 55L92 66L96 66Q89 85 50 94Q11 85 4 66H8Z" fill="url(#milk)"/>
+       <path d="M36 31L45 35L50 26L55 35L64 31L50 46Z" fill="#fff4ff"/>`;
   }
 }
 
+const eyePositions = [[30,58],[29,54],[28,54],[29,35],[29,53],[28,55]];
 function eyes(t: number, expression: Expression) {
-  const frog = t === 3;
-  const x = frog ? 27 : 32;
-  const y = frog ? 33 : t === 5 ? 55 : 53;
-  return [x, 100 - x].map(cx => {
+  const [x, y] = eyePositions[t];
+  return [x, 100 - x].map((cx, i) => {
     const start = `<g transform="translate(${cx} ${y})">`;
-    if (expression !== "open") return start +
-      `<path d="M-7 1Q0 ${expression === "blink" ? 7 : -12} 7 1" fill="none" stroke="#412638" stroke-width="4.6"/></g>`;
-    return start + `<ellipse rx="${frog ? 9.5 : 7.5}" ry="9.7" fill="url(#eye)" stroke="#4C2837" stroke-width="1.8"/>
-      <circle cx="-2.3" cy="-4.1" r="3.1" fill="#FFF"/>
-      <circle cx="3.1" cy="3.3" r="1.5" fill="#FFF9D0"/></g>`;
+    if (expression === "blink" || expression === "laugh" || expression === "wink" && i === 1)
+      return start + `<path d="M-7 1Q0 ${expression === "blink" ? 8 : -11} 7 1" fill="none" stroke="#472235" stroke-width="4.6"/></g>`;
+    return start + `<ellipse rx="8.6" ry="10.2" fill="#fff" opacity=".72" cy="1"/>
+      <ellipse rx="8.3" ry="9.6" fill="url(#eye)" stroke="#482037" stroke-width="1.6"/>
+      <ellipse cy="-1.7" rx="7.5" ry="6.6" fill="#32192c"/>
+      <circle cx="-2.8" cy="-4.2" r="3.45" fill="#fff"/>
+      <circle cx="3.4" cy="3.6" r="1.8" fill="#fff4cb"/></g>`;
   }).join("");
 }
 
 function mouth(t: number, happy: boolean) {
-  if (t === 4) return `<path d="M36 66Q40 56 50 58Q60 56 64 66Q63 73 50 75Q37 73 36 66" fill="#FF812F" stroke="#CA5127" stroke-width="2.6"/>
-    <path d="M38 66Q50 69 62 66" fill="none" stroke="#C45025" stroke-width="2"/>
-    <path d="M44 62L49 61" stroke="#FFDB72" stroke-width="3"/>`;
-  const nose = t === 3 ? "" : `<path d="M43 61Q42 56 50 57Q58 56 57 61Q50 71 43 61" fill="${t < 2 ? "#DC5776" : "#402435"}"/>
-    <ellipse cx="48" cy="59.5" rx="2.8" ry="1.2" fill="#fff" opacity=".72"/>`;
-  if (happy) return nose + `<path d="M40 66Q50 68 60 66C57 83 43 83 40 66" fill="#873549"/>
-    <path d="M44 74Q50 69 56 74Q50 82 44 74" fill="#FC89A2"/>`;
-  return nose + (t === 3 ? '<path d="M31 61Q50 78 69 61" stroke="#315933" stroke-width="4" fill="none"/>' :
-    '<path d="M40 68Q45 74 50 66Q55 74 60 68" stroke="#693142" stroke-width="3.4" fill="none"/>');
+  if (t === 4) return `<ellipse cx="50" cy="68" rx="13" ry="${happy ? 11 : 7}" fill="#ef6422" stroke="#cd5021" stroke-width="2.2"/>
+    <path d="M35 65Q35 61 44 59Q50 55 56 59Q65 61 65 65Q50 70 35 65" fill="#ff9434" stroke="#e56421" stroke-width="2.5"/>
+    <path d="M42 62L48 60" stroke="#ffdf81" stroke-width="3"/>`;
+  const nose = t === 3 ? "" : `<path d="M44 60Q43 56 50 56Q57 56 56 60Q50 68 44 60" fill="${t < 2 ? "#b64260" : "#452337"}"/>
+    <ellipse cx="48" cy="58.4" rx="2.4" ry="1.1" fill="#fff" opacity=".76"/>`;
+  if (happy || t === 3) return nose + `<path d="M37 63Q50 67 63 63C60 82 40 82 37 63" fill="#793048"/>
+    <path d="M42 72Q50 66 58 72Q50 80 42 72" fill="#ff91a2"/>`;
+  if (t === 2) return nose + '<path d="M50 62V67Q53 73 58 68M50 67Q47 73 42 68" stroke="#572635" stroke-width="3.2" fill="none"/>';
+  return nose + '<path d="M40 67Q44 73 50 66Q56 73 60 67" stroke="#693142" stroke-width="3.5" fill="none"/>';
+}
+
+function flourishes(t: number) {
+  if (t === 0) return `<g transform="translate(74 31) rotate(15)">
+    ${[0,72,144,216,288].map(a=>`<ellipse cy="-6.2" rx="4.4" ry="6" fill="#fff9ee" transform="rotate(${a})"/>`).join("")}
+    <circle r="4.6" fill="#ffbd2b"/></g>`;
+  if (t === 3) return '<path d="M50 26Q49 13 37 12Q37 24 50 26Q65 25 65 8Q50 8 50 26" fill="#79ce56" stroke="#319956" stroke-width="2.3"/>';
+  if (t === 1) return mirror('<path d="M15 64L3 61M15 69L5 73" stroke="#973d21" stroke-width="2.8"/>');
+  return "";
 }
 
 // Accessories use the same anchor points in the house and on the board.
@@ -114,26 +127,35 @@ export function portraitUri(t: number, state: Expression, level: number, accesso
   const prior = sources.get(key);
   if (prior) return prior;
   const [light, base, shade, line] = rare ? rareCoats[rare] : coats[t] ?? coats[0];
-  const head = t === 5 ? "M12 49Q14 21 50 21Q86 21 88 49L97 44L93 62L97 60Q91 78 50 90Q9 78 3 60L7 62L3 44Z" :
-    t === 3 ? "M8 51Q10 29 50 28Q90 29 92 51Q102 91 50 90Q-2 91 8 51Z" :
-    "M50 21C80 21 91 40 92 57C97 79 76 90 50 90C24 90 3 79 8 57C9 40 20 21 50 21";
+  const kind = faces[t] ? t : 0;
+  const head = rare === "sakuraFold" ? "M5 61C5 8 95 8 95 61C95 106 5 106 5 61Z" : faces[kind];
+  const cheeks = kind === 3 ? 54 : kind === 0 ? 71 : 67;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192" stroke-linejoin="round" stroke-linecap="round">
     <defs>
-      <radialGradient id="fur" cx=".4" cy=".2" r=".85"><stop stop-color="${light}"/><stop offset=".58" stop-color="${base}"/><stop offset="1" stop-color="${shade}"/></radialGradient>
-      <linearGradient id="eye" x2="0" y2="1"><stop stop-color="#261A33"/><stop offset=".68" stop-color="#47253B"/><stop offset="1" stop-color="#AA6448"/></linearGradient>
+      <radialGradient id="fur" cx=".38" cy=".24" r=".77">
+        <stop stop-color="${light}"/><stop offset=".56" stop-color="${base}"/><stop offset=".9" stop-color="${shade}"/><stop offset="1" stop-color="${base}"/>
+      </radialGradient>
+      <linearGradient id="edge" x2="0" y2="1"><stop stop-color="${light}"/><stop offset=".65" stop-color="${line}"/><stop offset="1" stop-color="${line}"/></linearGradient>
+      <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".95"/><stop offset=".55" stop-color="#fff8cd" stop-opacity=".08"/><stop offset="1" stop-color="#fff5c3" stop-opacity=".56"/></linearGradient>
+      <linearGradient id="milk" x2="0" y2="1"><stop stop-color="#fffefa"/><stop offset=".62" stop-color="#fff8eb"/><stop offset="1" stop-color="${light}"/></linearGradient>
+      <linearGradient id="eye" x2="0" y2="1"><stop stop-color="#452330"/><stop offset=".63" stop-color="#622b3e"/><stop offset="1" stop-color="#ffad57"/></linearGradient>
+      <radialGradient id="blush"><stop stop-color="#ff547b"/><stop offset="1" stop-color="#ff6c8a" stop-opacity="0"/></radialGradient>
+      <clipPath id="face"><path d="${head}"/></clipPath>
     </defs>
-    <ellipse cx="50" cy="91" rx="36" ry="7" fill="#452039" opacity=".22"/>
-    <g stroke="${line}" stroke-width="3.4">
-      ${rare === "sakuraFold" ? "" : features(t)}
-      <path d="${head}" fill="url(#fur)" ${t === 3 ? 'stroke="none"' : ""}/>
-      ${t === 3 ? '<path d="M9 46C-2 77 21 90 50 90C79 90 102 77 91 46M44 29Q50 27 56 29" fill="none"/>' : ""}
+    <ellipse cx="50" cy="91" rx="35" ry="7.5" fill="#48243b" opacity=".24"/>
+    <path d="${head}" transform="translate(0 2.3)" stroke="${line}" stroke-width="2" fill="${line}"/>
+    <path d="${head}" stroke="url(#edge)" stroke-width="2.8" fill="url(#fur)"/>
+    <g clip-path="url(#face)">
+      ${rare === "sakuraFold" ? "" : markings(kind)}
+      <path d="${head}" stroke="url(#rim)" stroke-width="6" fill="none"/>
+      <path d="M17 46Q21 39 26 37" fill="none" opacity=".38" stroke="white" stroke-width="3"/>
+      ${mirror(`<g transform="translate(18 ${cheeks})"><ellipse rx="14" ry="9" fill="url(#blush)"/>
+        <ellipse rx="8" ry="4.8" fill="#ff7892" opacity=".7"/><ellipse cx="-3" cy="-1.4" rx="2.6" ry="1.4" fill="#fff1e1"/></g>`)}
     </g>
-    ${rare === "sakuraFold" ? markings(0) : markings(t)}
-    ${mirror('<ellipse cx="20" cy="65" rx="8.7" ry="5.2" fill="#FF6790" opacity=".72"/><ellipse cx="18" cy="63.4" rx="2.8" ry="1.35" fill="#FFDFEB"/>')}
-    ${eyes(t, state)}
-    ${mouth(t, state === "laugh")}
-    ${t === 1 ? mirror('<path d="M16 62L4 59M16 68L6 72" stroke="#84391E" stroke-width="2.5"/>') : ""}
-    ${mirror(`<ellipse cx="28" cy="85" rx="10" ry="8" stroke="${line}" stroke-width="2.5" fill="url(#fur)"/>`)}
+    ${eyes(kind, state)}
+    ${mouth(kind, state === "laugh" || state === "wink")}
+    ${!rare && accessory === "none" ? flourishes(kind) : kind === 1 ? flourishes(1) : ""}
+    ${state === "wink" || state === "laugh" ? mirror(`<g transform="translate(27 84) rotate(19)"><ellipse rx="11" ry="10" stroke="${line}" stroke-width="2.2" fill="url(#fur)"/><ellipse cy="1" rx="5" ry="4" fill="#ff9a95"/><path d="M-4 -4h0M0 -6h0M4 -4h0" stroke="#fff" stroke-width="2.8"/></g>`) : ""}
     ${stage === "adult" ? '<path d="M14 8L17 16L25 19L17 22L14 30L11 22L3 19L11 16Z" fill="#FFE752" stroke="#FFF" stroke-width="2"/>' : ""}
     ${rare ? rareDetails(rare) : outfits[accessory] ?? ""}
   </svg>`;

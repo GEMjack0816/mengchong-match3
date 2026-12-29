@@ -4,6 +4,7 @@ import AnimalMatchGame from "./AnimalMatchGame";
 import "./index.css";
 import "./victory.css";
 import "./house.css";
+import "./meadow.css";
 
 const root = document.getElementById("root");
 if (!root) {

@@ -24,7 +24,7 @@ export const STOPS = [
   ["星光城堡", "旅途收集的光，点亮了城堡的每一扇窗。"],
 ] as const;
 
-const scenes = [
+export const scenes = [
   ["#83DBFF","#FFF1CE","#BAE782","#87D991","#67BD81","#1A9169","#F55170","#A53659"],
   ["#77B7FF","#FFD6CF","#FFF3E6","#FFDEC6","#FEBFB6","#C680AE","#FF8544","#C14B4D"],
   ["#83D6CE","#D7FADC","#76D4A0","#50B790","#2D9C7A","#207565","#F38448","#A14231"],

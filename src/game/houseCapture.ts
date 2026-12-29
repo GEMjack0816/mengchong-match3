@@ -64,7 +64,7 @@ async function drawPortrait(ctx: CanvasRenderingContext2D, rect: DOMRect, pets: 
       if (!img) throw new Error("pet portrait");
       const offset = index - (row.length - 1) / 2;
       const cx = rect.width / 2 + gap * offset;
-      const floor = rect.height * (back ? 0.73 : 0.945) - Math.abs(offset) * size * 0.045;
+      const floor = rect.height * (back ? 0.704 : 0.945) - Math.abs(offset) * size * 0.045;
       const side = size * (back ? 0.94 : 1) * (pet.stage === "baby" ? 0.94 : 1);
       // Regular pet SVGs already include a shadow.
       if (!pet.stage) {

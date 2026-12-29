@@ -26,6 +26,7 @@ import { FEED_XP, ITEM_META, ITEM_PRICES, PALETTES, SHARD_NEED, dayPeriodOf, gro
 import type { ItemId } from "../game/types";
 import { AnimalAvatar, RareAvatar } from "./AnimalAvatar";
 import { FurnitureArt } from "./HouseFurniture";
+import { useRoomCamera } from "../room3d/useRoomCamera";
 import { RoomArt } from "./RoomArt";
 import { CoinIcon, FishIcon, WalletAmount } from "./Icons";
 
@@ -86,6 +87,10 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
   const [reaction, setReaction] = useState(0);
   const featured = lives[selected];
   const sceneRef = useRef<HTMLDivElement | null>(null);
+  const [focused,setFocused]=useState(false);
+  const [feeding,setFeeding]=useState(false);
+  const camera=useRoomCamera(sceneRef,{house,lives,period,selected,mood,reaction,focus:focused,shop:tab==="shop",feeding});
+  useEffect(() => {if(camera.flat)setFocused(false);},[camera.flat]);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const houseRef = useRef(house);
   houseRef.current = house;
@@ -121,7 +126,13 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
   }, [reaction, mood, extra]);
 
   useEffect(() => {
-    if (mood !== "idle" || tab === "shop" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (mood !== "idle") return;
+    // The 3D room owns its gait and paths. Clear any leftover illustrated pose.
+    if (!camera.flat) {
+      setLives(prev=>prev.some(p=>p.pose!=="idle") ? prev.map(p=>homeSpot(p.id,extra)) : prev);
+      return;
+    }
+    if (tab === "shop" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const id = window.setInterval(() => {
       const n = Math.floor(Math.random() * 6);
       const pose = (["walk", "stretch", "rest", "roll", "nuzzle"] as const)[Math.floor(Math.random() * 5)];
@@ -136,9 +147,10 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
       }));
     }, 2700);
     return () => window.clearInterval(id);
-  }, [mood, extra, tab]);
+  }, [camera.flat, mood, extra, tab]);
 
   const reactToPet = (i: number, action: PetAction, place?: "bed" | "sofa" | "feed") => {
+    setFeeding(place === "feed");
     onRoomSound(place === "feed" ? "feed" : action, i);
     setSelected(i);
     setMood(action);
@@ -255,17 +267,20 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
   };
 
   const tapPet = (i: number): void => {
+    setShot("");
     reactToPet(i, "pet");
     setBubble(PET_LINES[i][Math.min(4, house.pets[i].level - 1)]);
   };
 
   const act = (action: PetAction): void => {
+    setShot("");
     reactToPet(selected, action);
     const lines = ACTION_LINES[action];
     setBubble(lines[Math.floor(Math.random() * lines.length)]);
   };
 
   const setTheme = (id: RoomThemeId): void => {
+    setShot("");
     onChange({ ...house, roomTheme: id });
   };
 
@@ -322,11 +337,12 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
     const rect = scene.getBoundingClientRect();
     const x = Math.max(6, Math.min(94, ((clientX - rect.left) / rect.width) * 100));
     const y = Math.max(8, Math.min(92, ((clientY - rect.top) / rect.height) * 100));
+    const floor = camera.view.current?.floor(clientX,clientY,id);
     const current = houseRef.current;
     const prev = furniturePosOf(current, id);
     onChange({
       ...current,
-      furniturePos: { ...current.furniturePos, [id]: { ...prev, x, y } },
+      furniturePos: { ...current.furniturePos, [id]: { ...prev, ...(floor ?? {x,y}) } },
     });
   };
 
@@ -367,11 +383,12 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
     const scene = sceneRef.current;
     if (!scene) return;
     try {
-      const url = await captureHousePng(scene);
+      const url = camera.flat ? await captureHousePng(scene) : camera.view.current?.snapshot();
+      if(!url) throw new Error("Room not ready");
       setShot(url);
       downloadPng(url, "mengchong-house.png");
       (window as unknown as { __MC_LAST_SHOT?: string }).__MC_LAST_SHOT = url;
-      setBubble("合影保存好啦，可以分享给朋友～");
+      setBubble(focused ? "特写已保存" : "合影保存好啦，可以分享给朋友～");
     } catch {
       setBubble("合影还没准备好，再试一次吧");
     }
@@ -380,9 +397,9 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
   const overlay: CSSProperties = {
     position: "fixed",
     inset: 0,
-    background: "rgba(70, 62, 88, 0.28)",
+    background: "rgba(59, 39, 69, 0.46)",
     display: "flex",
-    alignItems: "flex-end",
+    alignItems: "center",
     justifyContent: "center",
     zIndex: 40,
     padding: "12px 8px calc(12px + env(safe-area-inset-bottom))",
@@ -392,17 +409,17 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
 
   return (
     <div style={overlay} role="dialog" aria-label="萌宠小屋" data-testid="pet-house">
-      <div className="house-sheet pet-home" style={{ "--room-tone": roomLookOf(house.roomTheme).accent } as CSSProperties}>
+      <div className={"house-sheet pet-home" + (camera.flat ? "" : " home-3d")} style={{ "--room-tone": roomLookOf(house.roomTheme).accent } as CSSProperties}>
         <div className="house-head">
           <div>
-            <div className="house-title">萌宠小屋</div>
+            <div className="house-title">萌宠小屋{!camera.flat && <span className="room-badge">3D</span>}</div>
             <div className="house-wallet">
               <WalletAmount fish={house.fish} coins={house.coins} stars={stars} />
             </div>
           </div>
           <div className="top-actions">
             <button type="button" className="chip" onClick={() => void saveShot()} data-testid="save-house-shot">
-              📸 保存合影
+              <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2" aria-hidden><path d="M3 6H7L9 3H15L17 6H21V20H3Z" strokeLinejoin="round"/><circle cx="12" cy="13" r="4"/></svg> {focused ? "保存特写" : "保存合影"}
             </button>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭小屋">
               ×
@@ -410,6 +427,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
           </div>
         </div>
 
+        <div className="room-column">
         <div className="theme-row" data-testid="theme-row">
           {ROOM_THEMES.map((t) => (
             <button
@@ -427,19 +445,23 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
 
         <div
           ref={sceneRef}
-          className={"house-scene room25 theme-" + house.roomTheme + " period-" + period + (mood === "chase" ? " chasing" : "") + (tab === "shop" ? " arranging" : "")}
+          className={"house-scene room25 " + (camera.flat ? "" : "model-room ") + (focused ? "close-view " : "") + "theme-" + house.roomTheme + " period-" + period + (mood === "chase" ? " chasing" : "") + (tab === "shop" ? " arranging" : "")}
           data-testid="pet-house-scene"
           data-period={period}
           data-theme={house.roomTheme}
           style={{ background: roomLookOf(house.roomTheme).wallCss }}
         >
-          <RoomArt theme={house.roomTheme} period={period}/>
-          <button type="button" className="room-window" data-testid="room-window" onClick={() => interact("window")} aria-label="窗户">
+          {camera.flat ? <RoomArt theme={house.roomTheme} period={period}/> :
+            <>
+              <canvas ref={camera.canvas} className="room-webgl" data-testid="room-3d" aria-label="立体小屋，拖动可旋转视角"/>
+              <div className="room-loading" role="status"><AnimalAvatar t={0} size={60}/>小屋准备中…</div>
+            </>}
+          <button type="button" data-anchor="window" className="room-window" data-testid="room-window" onClick={() => interact("window")} aria-label="窗户">
             {windowSpark > 0 && <i key={windowSpark} className="window-spark"/>}
           </button>
-          <button type="button" className="room-sofa" data-testid="room-sofa" onClick={() => interact("sofa")} aria-label="沙发"/>
-          <button type="button" className="room-bed" data-testid="room-bed" onClick={() => interact("bed")} aria-label="宠物窝"/>
-          <button type="button" className="room-rug" data-testid="room-rug" onClick={() => interact("toy")} aria-label="地毯"/>
+          <button type="button" data-anchor="sofa" className="room-sofa" data-testid="room-sofa" onClick={() => interact("sofa")} aria-label="沙发"/>
+          <button type="button" data-anchor="bed" className="room-bed" data-testid="room-bed" onClick={() => interact("bed")} aria-label="宠物窝"/>
+          <button type="button" data-anchor="rug" className="room-rug" data-testid="room-rug" onClick={() => interact("toy")} aria-label="地毯"/>
           <button
             type="button"
             className="period-chip"
@@ -469,6 +491,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
                 className={"furn-drag" + (dragging === id ? " lifted" : "")}
                 style={{ left: pos.x + "%", top: pos.y + "%", transform: "rotate(" + rot + "deg) scaleX(" + flip + ") perspective(420px) rotateX(8deg)" }}
                 data-floor="1"
+                data-anchor={id}
                 onPointerDown={(e) => onFurnDown(id, e)}
                 onPointerMove={(e) => onFurnMove(id, e)}
                 onPointerUp={(e) => onFurnUp(id, e)}
@@ -477,7 +500,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
                 data-rot={pos.rot ?? 0}
                 aria-label={FURNITURE.find((f) => f.id === id)?.name}
               >
-                <FurnitureArt id={id} />
+                {camera.flat && <FurnitureArt id={id} />}
               </button>
             );
           })}
@@ -498,15 +521,16 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
                 style={{ left: lp.x + "%", top: lp.y + "%" }}
                 aria-label={PALETTES[lp.id].name} aria-pressed={selected === lp.id}
                 onClick={() => tapPet(lp.id)}
+                data-anchor={"pet"+lp.id}
                 data-testid={"live-pet-" + lp.id}
                 data-pose={lp.pose}
               >
                 {lp.hidden ? (
                   <span className="peek-ears" data-testid="rabbit-peek">
-                    <AnimalAvatar t={0} size={28} accessory={p.worn} level={p.level} />
+                    {camera.flat && <AnimalAvatar t={0} size={28} accessory={p.worn} level={p.level} />}
                   </span>
                 ) : (
-                  <AnimalAvatar t={lp.id} size={lp.id === selected ? 54 : 46} accessory={p.worn} level={p.level} mood={avatarMood} />
+                  camera.flat && <AnimalAvatar seated t={lp.id} size={lp.id === selected ? 58 : 52} accessory={p.worn} level={p.level} mood={avatarMood} />
                 )}
               </button>
             );
@@ -515,7 +539,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
             <button
               key={id}
               type="button"
-              className="live-pet rare"
+              className="live-pet rare" data-anchor={"pet"+(6+i)}
               aria-label={RARE_PETS.find(r => r.id === id)?.name}
               style={{ left: homeSpot(6 + i, extra).x + "%", top: homeSpot(6 + i, extra).y + "%" }}
               onClick={() => {
@@ -523,12 +547,12 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
                 onRoomSound("pet", { sakuraFold: 1, starUnicorn: 0, honeyPudding: 2, auroraFox: 5 }[id]);
               }}
             >
-              <RareAvatar id={id} size={42} />
+              {camera.flat && <RareAvatar seated id={id} size={46} />}
             </button>
           ))}
-          {mood === "chase" && <div className="chase-toy" aria-hidden />}
+          {camera.flat && mood === "chase" && <div className="chase-toy" aria-hidden />}
           {featured && (mood === "sleep" || mood === "pet" || mood === "cute") && (
-            <div key={reaction} className={mood === "sleep" ? "zzz-float social-zzz" : "heart-pop"}
+            <div data-anchor="reaction" key={reaction} className={mood === "sleep" ? "zzz-float social-zzz" : "heart-pop"}
               data-testid={mood === "sleep" ? "social-zzz" : "social-hearts"}
               style={{left: featured.x + "%", top: featured.y + "%"}}>
               {mood === "sleep" ? "Zzz" : "♥ ♥"}
@@ -559,6 +583,23 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
           )}
         </div>
 
+        <div className="room-tools">
+          {!camera.flat && <>
+            <button type="button" data-testid="room-focus" aria-pressed={focused} onClick={() => {setShot("");setFocused(!focused);setPickedFurn(null);}}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden stroke="currentColor" strokeWidth="2.3" fill="none" strokeLinecap="round"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22M7 10H13"/>{!focused && <path d="M10 7V13"/>}</svg>
+              {focused ? "看全屋" : "宠物特写"}
+            </button>
+            <button type="button" className="turn-room" aria-label="向左转动视角" onClick={()=>camera.view.current?.rotate(.14,0)}>‹</button>
+            {focused
+              ? <button type="button" data-testid="next-pet" onClick={()=>tapPet((selected+1)%6)}>换一只</button>
+              : <button type="button" data-testid="room-reset" onClick={()=>camera.view.current?.reset()}>回正</button>}
+            <button type="button" className="turn-room" aria-label="向右转动视角" onClick={()=>camera.view.current?.rotate(-.14,0)}>›</button>
+          </>}
+          {camera.unavailable ? <span>当前设备使用插画模式</span> :
+            <button type="button" className="room-mode" data-testid="room-mode" onClick={() => {
+              setFocused(false);setShot("");setPickedFurn(null);camera.toggle();
+            }}>{camera.flat ? "切到 3D" : "切到插画"}</button>}
+        </div>
         <div className="house-actions">
           <button type="button" className="chip" onClick={() => act("pet")} data-testid="act-pet">
             摸头
@@ -577,11 +618,13 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
           </button>
         </div>
 
+        </div>
+        <div className="room-info">
         <div className="house-tabs">
           <button type="button" className={tab === "pets" ? "on" : ""} onClick={() => setTab("pets")}>
             萌宠
           </button>
-          <button type="button" className={tab === "shop" ? "on" : ""} onClick={() => setTab("shop")}>
+          <button type="button" className={tab === "shop" ? "on" : ""} onClick={() => { setShot("");setFocused(false);setTab("shop"); }}>
             家具仓库
           </button>
           <button type="button" className={tab === "book" ? "on" : ""} onClick={() => setTab("book")}>
@@ -596,10 +639,17 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
               <b>{PALETTES[selected].name}</b>
               <span>Lv.{pet.level} · {growthLabel(stage)}</span>
             </div>
+            {!camera.flat && <div className="room-friends" aria-label="选择萌宠">
+              {house.pets.map((p,i)=><button type="button" key={i} data-testid={"friend-"+i}
+                aria-label={"选择"+PALETTES[i].name} aria-pressed={selected===i}
+                onClick={()=>tapPet(i)}>
+                <AnimalAvatar t={i} level={p.level} size={40} accessory={p.worn}/>
+              </button>)}
+            </div>}
             <div className="xp-bar">
               <div style={{ width: `${Math.min(100, (progress.cur / progress.need) * 100)}%` }} />
             </div>
-            <div className="muted">{line}</div>
+            <div className="muted pet-quote">{line}</div>
             <div className="skill-note" data-testid="skill-preview">
               <span><b>陪玩技能 · {skill.name}</b>{skill.description}</span>
             </div>
@@ -619,6 +669,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
               {house.companionPet === selected ? "正在陪玩闯关" : "设为陪玩萌宠"}
             </button>
             </div>
+            <div className="closet-label">换装</div>
             <div className="chip-row">
               {wearables.map((id) => {
                 const locked = !isOutfitUnlocked(house, selected, id);
@@ -638,11 +689,12 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
                 );
               })}
             </div>
+            <div className="closet-label">表情</div>
             <div className="chip-row">
               {(Object.keys(EXPRESSION_META) as ExpressionId[]).map((id) => {
                 const locked = !pet.unlockedExpressions.includes(id);
                 return (
-                  <button key={id} type="button" className={"chip" + (pet.expression === id ? " on" : "")} disabled={locked} onClick={() => setExpression(id)}>
+                  <button key={id} data-testid={"expression-"+id} type="button" className={"chip" + (pet.expression === id ? " on" : "")} disabled={locked} onClick={() => setExpression(id)}>
                     {EXPRESSION_META[id].name}
                   </button>
                 );
@@ -739,6 +791,7 @@ export function PetHouseModal({ house, stars, onClose, onChange, onRoomSound, on
             })}
           </div>
         )}
+        </div>
       </div>
     </div>
   );

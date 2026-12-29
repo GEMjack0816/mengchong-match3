@@ -3,7 +3,36 @@ import type { AccessoryId, GoalKind, RarePetId } from "../game/types";
 import { growthStage } from "../game/types";
 import { portraitUri } from "../game/portraits";
 
+// The same SVG is serialized for the room's group photo. Keep the body, paws
+// and face together so posing and taking a photo never use different artwork.
+function Plush({ src, t, rare = false }: { src: string; t: number; rare?: boolean }) {
+  const [fur, edge] = rare ? ["#ffebf9", "#9974c0"] : [
+    ["#ffbdd6","#d55a8b"], ["#ffa663","#c55422"], ["#cf7b47","#803f2f"],
+    ["#69dc9c","#238965"], ["#ffdf3c","#db812a"], ["#b99bff","#7453c9"],
+  ][t];
+  const duck = t === 4;
+  const fox = t === 5;
+  return <>
+    <ellipse cx="50" cy="93" rx="36" ry="6" fill="#582250" opacity=".26"/>
+    <g stroke={edge} fill={fur} strokeWidth="2.4">
+      {t === 0 && <circle cx="77" cy="78" r="10" fill="#fff8fd"/>}
+      {(t === 1 || fox) && <path d="M66 84Q88 91 94 68Q99 52 88 52Q80 51 80 64Q79 73 66 72Z"/>}
+      {fox && <path d="M94 65Q98 56 92 45Q78 54 80 65L85 61L89 67L91 62Z" fill="#fff9f4"/>}
+      <ellipse cx="50" cy="73" rx="25" ry="22"/>
+      <ellipse cx="50" cy="80" rx="17" ry="13" fill="#fff8dc" stroke="none"/>
+      {[-1,1].map(side => <g key={side} transform={`translate(50 0) scale(${side} 1)`}>
+        <ellipse cx="19" cy="87" rx="10.5" ry={duck ? 7 : 11} fill={duck ? "#ff9233" : fur} transform="rotate(22 19 87)"/>
+        {!duck && <ellipse stroke="none" fill="#ff97a6" cx="19" cy="89" rx="5.3" ry="4.4"/>}
+        <ellipse cx="18" cy="72" rx="8" ry="10" transform="rotate(-23 18 72)"/>
+      </g>)}
+      <path d="M51 87C32 76 46 72 50 77Q59 69 59 78Q59 81 51 87" stroke="none" fill="#ff6893"/>
+    </g>
+    <image href={src} width="78" height="78" x="11" y="0"/>
+  </>;
+}
+
 interface Props {
+  seated?: boolean;
   t: number;
   size?: number;
   accessory?: AccessoryId;
@@ -12,10 +41,11 @@ interface Props {
   mood?: "idle" | "pet" | "cute" | "sleep" | "chase";
 }
 
-export function AnimalAvatar({ t, size = 36, accessory = "none", dimmed = false, level = 1, mood = "idle" }: Props) {
+export function AnimalAvatar({ t, seated = false, size = 36, accessory = "none", dimmed = false, level = 1, mood = "idle" }: Props) {
   const stage = growthStage(level);
   const scale = stage === "baby" ? .92 : stage === "adult" ? 1.06 : 1;
   const state = mood === "sleep" ? "blink" : mood === "cute" || mood === "pet" ? "laugh" : "open";
+  const src = portraitUri(t, state, level, accessory);
   const style: CSSProperties = {
     width: size, height: size, display: "block", opacity: dimmed ? .55 : 1,
     filter: dimmed ? "grayscale(.15)" : undefined,
@@ -23,7 +53,7 @@ export function AnimalAvatar({ t, size = 36, accessory = "none", dimmed = false,
   };
   return (
     <svg viewBox="0 0 100 100" style={style} aria-hidden data-accessory={accessory} data-stage={stage}>
-      <image href={portraitUri(t, state, level, accessory)} width="100" height="100" />
+      {seated ? <Plush src={src} t={t}/> : <image href={src} width="100" height="100" />}
       {mood === "pet" && <path d="M85 14C74 -1 61 17 85 30C109 17 96 -1 85 14" fill="#FF3679" stroke="white" strokeWidth="3" />}
       {mood === "sleep" && <text x={69} y={22} fontSize={20} fontWeight="bold" fill="#6243AD">Zz</text>}
     </svg>
@@ -54,12 +84,12 @@ export function ObstacleIcon({ kind, size = 28 }: { kind: GoalKind; size?: numbe
   );
 }
 
-export function RareAvatar({ id, size = 56 }: { id: RarePetId; size?: number }) {
+export function RareAvatar({ id, size = 56, seated = false }: { id: RarePetId; size?: number; seated?: boolean }) {
   const species = { sakuraFold: 1, starUnicorn: 0, honeyPudding: 2, auroraFox: 5 };
   const src = portraitUri(species[id], "open", 1, "none", id);
   return (
     <svg viewBox="0 0 100 100" width={size} height={size} aria-hidden>
-      <image href={src} width="100" height="100" />
+      {seated ? <Plush src={src} t={species[id]} rare/> : <image href={src} width="100" height="100" />}
     </svg>
   );
 }

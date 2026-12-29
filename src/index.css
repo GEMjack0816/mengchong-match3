@@ -105,13 +105,6 @@ canvas {
   gap: 6px;
 }
 
-.chapter-bg-5 .top-row > :first-child,
-.chapter-bg-5 .wallet-mini {
-  background: #fffdf9ed;
-  border-radius: 12px;
-  padding: 3px 8px;
-}
-
 .icon-btn {
   width: 34px;
   height: 34px;
@@ -1061,7 +1054,6 @@ canvas {
   z-index: 5;
 }
 
-
 .furn-drag.lifted {
   box-shadow: 0 8px 16px rgba(63, 58, 74, 0.2);
   cursor: grabbing;
@@ -1487,35 +1479,10 @@ canvas {
   }
 }
 
-.chapter-scene {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 132px;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.92;
-}
-
 .windmill {
   transform-box: fill-box;
   transform-origin: center;
   animation: windmill 6s linear infinite;
-}
-
-.flutter {
-  animation: flutter 1.6s ease-in-out infinite;
-}
-
-.firefly {
-  animation: firefly 1.4s ease-in-out infinite;
-}
-
-.chapter-scene svg {
-  width: 100%;
-  height: 100%;
-  display: block;
 }
 
 .page-shell {
@@ -1543,18 +1510,6 @@ canvas {
   background: var(--tray-shadow);
   box-shadow: 0 -1.5px 1px 1px var(--tray-shadow), 0 1.5px 0 1px #ffffffb0;
 }
-.page-shell .seg { box-shadow: inset 0 2px 3px #8669a42a; }
-.page-shell .seg button[aria-pressed="true"] {
-  background: linear-gradient(#ff9cb6,#ed5e94) !important;
-  box-shadow: 0 2px 0 #ca4776, inset 0 2px 0 #ffdce9;
-  text-shadow: 0 1px 1px #a93860;
-}
-.page-shell .game-logo {
-  font-size: 18px; color: #d63f79; font-weight: 900; letter-spacing: -.05em;
-  -webkit-text-stroke: 3px white; paint-order: stroke fill;
-  text-shadow: 0 2px 0 #ffa3bc;
-}
-.chapter-bg-5 .wallet-mini { background: #fffdf6; }
 
 .item-bar,
 .mini-actions,
@@ -2165,99 +2120,6 @@ canvas {
   }
 }
 
-@keyframes flutter {
-  0%,
-  100% {
-    transform: translate(0, 0);
-  }
-  50% {
-    transform: translate(8px, -6px);
-  }
-}
-
-@keyframes firefly {
-  0%,
-  100% {
-    opacity: 0.3;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.scene-atmos {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.atmos-cloud,
-.atmos-petal,
-.atmos-spark,
-.atmos-fly {
-  position: absolute;
-  display: block;
-}
-
-.atmos-cloud {
-  width: 54px;
-  height: 18px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
-  animation: atmos-drift 14s linear infinite;
-}
-
-.atmos-cloud.c2 {
-  width: 38px;
-  top: 28px;
-  animation-duration: 18s;
-  animation-delay: -6s;
-}
-
-.atmos-petal {
-  width: 8px;
-  height: 12px;
-  border-radius: 80% 0 80% 0;
-  background: #ffb3cc;
-  animation: atmos-fall 9s linear infinite;
-}
-
-.atmos-petal.p2 {
-  left: 42%;
-  background: #ffe08a;
-  animation-delay: -3s;
-}
-
-.atmos-petal.p3 {
-  left: 74%;
-  background: #c9a8ff;
-  animation-delay: -6s;
-}
-
-.atmos-spark {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #fff6c8;
-  box-shadow: 0 0 8px #ffe08a;
-  animation: firefly 1.8s ease-in-out infinite;
-}
-
-.atmos-spark.s2 {
-  left: 62%;
-  top: 36px;
-  animation-delay: -0.7s;
-}
-
-.atmos-fly {
-  width: 10px;
-  height: 8px;
-  border-radius: 50% 50% 40% 40%;
-  background: #8fd3ff;
-  animation: atmos-fly 7s ease-in-out infinite;
-}
-
 .layout-landscape {
   grid-template-columns: calc(100dvh - 24px) minmax(0, 1fr);
   grid-template-rows: auto auto minmax(72px, auto) minmax(52px, 1fr) auto auto auto;
@@ -2265,11 +2127,6 @@ canvas {
   row-gap: 4px;
   padding: 8px 10px !important;
   align-content: stretch;
-}
-
-.layout-landscape .chapter-scene {
-  height: 64px;
-  opacity: 0.38;
 }
 
 .layout-landscape .board-slot {
@@ -2405,56 +2262,6 @@ canvas {
   }
 }
 
-@keyframes atmos-drift {
-  from {
-    transform: translateX(-20px);
-  }
-  to {
-    transform: translateX(120px);
-  }
-}
-
-@keyframes atmos-fall {
-  from {
-    transform: translateY(-10px) rotate(0);
-    opacity: 0.2;
-  }
-  to {
-    transform: translateY(90px) rotate(50deg);
-    opacity: 0.85;
-  }
-}
-
-@keyframes atmos-fly {
-  0%,
-  100% {
-    transform: translate(0, 0);
-  }
-  50% {
-    transform: translate(18px, -10px);
-  }
-}
-
-.atmos-cloud.c1 {
-  top: 10px;
-  left: 8%;
-}
-
-.atmos-petal.p1 {
-  left: 18%;
-  top: 0;
-}
-
-.atmos-spark.s1 {
-  left: 28%;
-  top: 22px;
-}
-
-.atmos-fly.f1 {
-  left: 80%;
-  top: 18px;
-}
-
 @media (max-height: 660px), (max-width: 350px) {
   .companion-stage { gap: 6px; padding: 3px 6px; }
   .companion-stage .skill-bar { height: 4px; margin-top: 2px; }
@@ -2472,11 +2279,7 @@ canvas {
   .celebrate-layer,
   .hatch-egg,
   .skill-btn.ready,
-  .skill-orb.ready,
-  .atmos-cloud,
-  .atmos-petal,
-  .atmos-spark,
-  .atmos-fly {
+  .skill-orb.ready {
     animation: none;
   }
 }

@@ -189,3 +189,165 @@
   .house-scene .chase-toy, .house-scene .window-spark { animation: none; transition: none; }
   .window-spark { display: none; }
 }
+
+/* The camera occupies its own column on wide screens. The room stays fixed
+   while long wardrobe and furniture lists scroll independently. */
+.house-sheet.pet-home {
+  color:#644354;
+  box-shadow:0 16px 62px #38203852,inset 0 0 0 2px #fff9;
+  border-radius:24px;
+  height:auto;
+  max-height:calc(100dvh - 26px - env(safe-area-inset-bottom));
+  overscroll-behavior:contain;
+}
+.pet-home.home-3d { width:min(600px,100%); }
+.pet-home .house-head { margin-top:-6px; }
+.pet-home .house-title {
+  display:flex; align-items:center; gap:6px; font-weight:900;
+  color:#773850; letter-spacing:.04em;
+}
+.pet-home .house-wallet { margin-top:3px; }
+.room-badge {
+  padding:2px 6px; color:white; background:var(--room-tone); border-radius:7px;
+  font:900 12px system-ui; letter-spacing:.02em;
+}
+.pet-home .top-actions .chip {
+  display:inline-flex; align-items:center; gap:5px; color:#803d59;
+  min-height:34px; font-weight:800; border:1px solid white; box-shadow:0 2px 4px #85546616;
+}
+.pet-home .top-actions .icon-btn { border-color:white; background:#ffffffbf; color:#70465e; border-radius:50%; }
+.room-column,.room-info { min-width:0; }
+.pet-home .room-column .theme-row { margin-top:12px; }
+.pet-home .house-scene.model-room {
+  touch-action:pan-y; cursor:grab; aspect-ratio:1.22; margin-top:10px;
+  overflow:hidden; box-shadow:0 2px 0 #c989873b,0 4px 16px #8f556423;
+}
+.room-webgl { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.model-room :is(.live-pet,.room-window,.room-sofa,.room-bed,.room-rug,.furn-drag) {
+  transform:translate(-50%,-50%) !important; margin:0 !important;
+  border:0; border-radius:40%; padding:0; background:none;
+  transition:none; animation:none; touch-action:none;
+}
+.model-room .furn-drag::after,.model-room .live-pet.on::before { display:none; }
+.model-room .live-pet { z-index:4; }
+.model-room .live-pet:focus-visible,.model-room .furn-drag:focus-visible {outline:2px dashed #fff;}
+.model-room .furn-drag { z-index:3; }
+.model-room.arranging .furn-drag { z-index:5; outline:1.5px dashed #fff9dfc4; }
+.model-room .furn-drag.lifted { cursor:grabbing; outline:2px dashed #ffefc6; }
+.model-room .room-window {width:23%;height:22%;}
+.model-room .room-sofa {width:28%;height:16%;}
+.model-room .room-bed {width:19%;height:14%;}
+.model-room .room-rug {width:17%;height:10%;}
+.model-room .live-pet.on .peek-ears {width:100%;height:100%;}
+.model-room.close-view :is(.live-pet:not(.on),.room-window,.room-sofa,.room-bed,.room-rug,.furn-drag) {display:none;}
+.model-room .house-bubble { z-index:8; top:12%; pointer-events:none; font-size:12px; }
+.model-room .heart-pop,.model-room .social-zzz { translate:-50% -20px; z-index:5; transition:none; }
+.model-room .furn-toolbar,.model-room .shot-preview {z-index:9;}
+.model-room:active {cursor:grabbing;}
+.room-tools { margin-top:9px; display:flex; align-items:center; justify-content:center; gap:4px; }
+.room-tools button {
+  min-height:32px; cursor:pointer; display:flex; justify-content:center; align-items:center;
+  gap:3px; background:#fffafae0; color:#6a465b; border:1px solid #fffc;
+  border-radius:16px; padding:4px 9px; white-space:nowrap; font-weight:700; font-size:12px;
+}
+.room-tools .turn-room { width:32px; padding:0; font:800 22px/1 system-ui; }
+.room-tools .room-mode {margin-left:auto; font-size:11px; color:#735b75;}
+.room-tools button:first-child:not(.room-mode) {
+  background:linear-gradient(150deg,#ffa6b6,#ea5684); color:white;
+  text-shadow:0 1px #a34b68; margin-right:auto; padding-inline:12px;
+}
+.room-tools>span { font-size:12px; }
+.room-tools button:active { transform:translateY(1px); }
+.pet-home .house-actions {margin-top:6px;}
+.pet-home .house-actions button {font-size:12px;min-height:32px;}
+.room-info .house-tabs {margin-top:10px;}
+.pet-home .house-panel.pet-profile {padding-bottom:6px;}
+@media (max-width:367px){
+  .room-tools button {padding-inline:6px; font-size:11px;}
+  .room-tools .turn-room {width:26px;}
+  .room-tools button:first-child:not(.room-mode) {padding-inline:8px;}
+  .room-tools button svg {display:none;}
+  .pet-home .house-title {font-size:16px;}
+}
+@media (min-width:890px) and (min-height:580px) {
+  .house-sheet.pet-home.home-3d {
+    width:min(1100px, 100%, calc(153dvh - 68px)); display:grid;
+    grid-template-columns:minmax(0,1fr) clamp(310px,30vw,350px);
+    grid-template-rows:auto minmax(0,1fr);
+    column-gap:16px; padding:16px 18px 18px;
+  }
+  .home-3d .house-head {grid-column:1/-1; padding:0 0 7px; margin:0; top:0; background:none;}
+  .home-3d .house-head>div:first-child {display:flex; align-items:center;gap:18px;}
+  .home-3d .room-info {
+    margin-top:6px; overflow:auto; scrollbar-width:thin; background:#fffcf5e8;
+    border:1px solid #fff; border-radius:20px; padding:9px 12px;
+  }
+  .home-3d .house-tabs {margin:0; position:sticky;top:0;z-index:3;}
+  .home-3d .room-column .theme-row {margin-top:5px;}
+  .home-3d .house-scene.model-room {aspect-ratio:1.31; max-height:calc(100dvh - 234px);}
+  .home-3d .room-column .theme-row button {font-size:13px; padding-block:8px;}
+  .home-3d .room-column .house-actions button {min-height:37px;font-size:13px;}
+  .home-3d .house-pet-name {margin-top:15px;font-size:18px;}
+  .home-3d .pet-profile .care-row {margin:16px 0;}
+  .home-3d .pet-profile .skill-note,.home-3d .feed-forecast {font-size:13px;line-height:1.7;padding:10px;}
+  .home-3d .pet-profile .chip-row {margin-block:12px;gap:6px;}
+}
+
+.room-friends, .closet-label { display:none; }
+.pet-home.home-3d .pet-profile {display:flex; flex-direction:column;}
+.home-3d .pet-profile .house-pet-name {order:-4;}
+.home-3d .pet-profile .xp-bar {order:-3;}
+.home-3d .pet-profile .pet-quote {order:-2;}
+.home-3d .pet-profile .care-row {order:-1;}
+.home-3d .pet-profile .care-row button {min-height:38px;}
+.home-3d .pet-profile .muted {color:#987084;}
+.home-3d .pet-profile .chip:disabled {opacity:.68; color:#866d81;}
+.home-3d .pet-profile .chip-row {gap:5px;}
+.home-3d .pet-profile .chip-row button {padding:7px 9px;}
+.home-3d .room-tools .room-mode {border:1px solid #f0d2dd; font-size:12px;}
+.home-3d .room-tools .turn-room {border:1px solid #f4ccd9;}
+.home-3d .room-info .chip-row {margin:7px 0 2px;}
+.model-room .shot-preview {top:18%;bottom:auto;right:6px;}
+.home-3d .room-column {touch-action:pan-y;}
+.home-3d .room-webgl {touch-action:none;}
+@media (min-width:890px) and (min-height:580px) {
+  .home-3d .room-info .room-friends {
+    display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px;
+    order:-5; margin:3px 0; padding:3px 0 5px;
+  }
+  .room-friends button {display:grid; place-items:center; border-radius:16px;
+    background:var(--tint); border:2px solid transparent; padding:1px; cursor:pointer;}
+  .room-friends button svg {max-width:100%;}
+  .room-friends button[aria-pressed="true"] {background:white; border-color:var(--room-tone);box-shadow:0 2px 3px #8a466834;}
+  .home-3d .pet-profile .house-pet-name {margin-top:6px;}
+  .home-3d .pet-profile .care-row {margin:12px 0 8px;}
+  .home-3d .closet-label {display:block; font-size:13px; font-weight:800; margin-top:15px;}
+  .home-3d .room-info {scrollbar-width:thin; scrollbar-color:#eac4d4 transparent;}
+  .home-3d .room-info .house-tabs {top:-9px; box-shadow:0 -12px 0 #fffcf5;}
+  .home-3d .room-info .skill-note {border-radius:14px 14px 0 0;}
+}
+@media (min-width:450px) and (max-width:889px) {
+  .home-3d .house-scene.model-room {aspect-ratio:1.37;}
+}
+@media (min-width:560px) and (max-height:570px) {
+  .pet-home.home-3d {width:min(100%,930px);display:grid; grid-template-columns:minmax(0,1.45fr) minmax(212px,1fr); gap:10px; padding:9px;}
+  .home-3d .house-head {grid-column:1/-1; margin:-4px 0; padding:0; top:-9px; align-self:start;}
+  .home-3d .house-head>div:first-child {display:flex;gap:10px;align-items:center;}
+  .home-3d .room-info,.home-3d .room-column {min-width:0;}
+  .home-3d .room-info .house-tabs, .home-3d .room-column .theme-row {margin-top:0;}
+  .home-3d .room-info .house-tabs button {font-size:11px;}
+  .home-3d .house-scene.model-room {aspect-ratio:1.45;}
+  .home-3d .theme-row button {font-size:10px;}
+  .home-3d .theme-row i {display:none;}
+  .room-tools button {font-size:11px;padding-inline:5px;}
+  .room-tools button svg {display:none;}
+  .room-tools .turn-room {width:25px;}
+}
+
+.room-loading {
+  position:absolute; inset:0; display:grid; place-content:center; justify-items:center;
+  gap:10px; font-size:13px; font-weight:700; color:#784559; background:var(--tint);
+  pointer-events:none;
+}
+.room-webgl[data-ready] + .room-loading {display:none;}
+.model-room:has(.room-webgl:not([data-ready])) :is(.live-pet,.furn-drag,.room-window,.room-bed,.room-sofa,.room-rug) { visibility:hidden; }

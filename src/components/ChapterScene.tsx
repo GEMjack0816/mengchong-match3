@@ -1,144 +1,130 @@
+import { memo, type CSSProperties } from "react";
+import { LandmarkArt, scenes } from "./JourneyArt";
 import type { ChapterDef } from "../game/types";
+import { portraitUri } from "../game/portraits";
 
-export function ChapterScene({ chapter }: { chapter: ChapterDef }) {
-  const id = chapter.id;
-  const h = 180;
-  return (
-    <div className={"chapter-scene scene-" + id} data-testid="chapter-scene" aria-hidden>
-      <div className="scene-atmos" aria-hidden>
-        <span className="atmos-cloud c1" />
-        <span className="atmos-cloud c2" />
-        <span className="atmos-petal p1" />
-        <span className="atmos-petal p2" />
-        <span className="atmos-petal p3" />
-        <span className="atmos-spark s1" />
-        <span className="atmos-spark s2" />
-        <span className="atmos-fly f1" />
-      </div>
-      <svg viewBox={"0 0 540 " + h} preserveAspectRatio="xMidYMid slice">
-        {id === 1 && <FarmScene h={h} />}
-        {id === 2 && <CloudScene h={h} />}
-        {id === 3 && <ForestScene h={h} />}
-        {id === 4 && <DessertScene h={h} />}
-        {id === 5 && <StarScene h={h} />}
-      </svg>
-    </div>
-  );
+function Daisy({ x, y, size = 1, pink = false }: { x: number; y: number; size?: number; pink?: boolean }) {
+  return <g transform={`translate(${x} ${y}) scale(${size}) rotate(${x % 60})`}>
+    {[0,72,144,216,288].map(a => <ellipse key={a} cy="-7" rx="5.3" ry="8" fill={pink ? "#ffb4c9" : "#fffdf1"} transform={`rotate(${a})`}/>)}
+    <circle r="5.2" fill="#ffbe45"/><circle cx="-1.4" cy="-2" r="1.7" fill="#fff0ad"/>
+  </g>;
 }
 
-function FarmScene({ h }: { h: number }) {
-  return (
-    <>
-      <rect width="540" height={h} fill="#FFE8F1" />
-      <ellipse cx="90" cy="46" rx="54" ry="22" fill="#FFF7FB" />
-      <ellipse cx="430" cy="38" rx="62" ry="24" fill="#FFF4F8" />
-      <g className="windmill">
-        <circle cx="468" cy="92" r="18" fill="#F7D7A8" />
-        <path d="M468 92 L468 48 M468 92 L512 92 M468 92 L468 136 M468 92 L424 92" stroke="#E8A86A" strokeWidth="7" />
-      </g>
-      <rect x="464" y="92" width="8" height="70" fill="#E8C9A0" />
-      {Array.from({ length: Math.ceil(h / 90) }, (_, i) => (
-        <g key={i}>
-          <path d={"M0 " + (140 + i * 90) + " Q120 " + (110 + i * 90) + " 240 " + (142 + i * 90) + " T540 " + (136 + i * 90) + " V" + h + " H0 Z"} fill={i % 2 ? "#B7E0A4" : "#CDEBB8"} />
-          <rect x="28" y={148 + i * 90} width="10" height="34" rx="2" fill="#FFF8EE" />
-          <rect x="86" y={148 + i * 90} width="10" height="34" rx="2" fill="#FFF8EE" />
-          <rect x="24" y={156 + i * 90} width="78" height="6" rx="2" fill="#FFFFFF" />
-          <rect x="24" y={168 + i * 90} width="78" height="6" rx="2" fill="#FFFFFF" />
-          <circle cx="150" cy={132 + i * 90} r="11" fill="#FF5D7A" />
-          <circle cx="168" cy={126 + i * 90} r="10" fill="#FF8FB1" />
-          <circle cx="184" cy={136 + i * 90} r="9" fill="#FF5D7A" />
-          <ellipse cx="176" cy={118 + i * 90} rx="8" ry="4" fill="#7BC67A" />
-          <ellipse cx="300" cy={150 + i * 90} rx="10" ry="6" fill="#FFE08A" />
-          <circle cx="80" cy={120 + i * 90} r="4" fill="#FFB3CC" className="flutter" />
+const friends = [[0,2], [1,4], [3,0], [2,1], [5,0]];
+
+function Friend({ berry, pet }: { berry: boolean; pet: number }) {
+  const fur = ["#ffbbd3","#ff9955","#da884b","#6de2a2","#ffda58","#b399ff"][pet];
+  const line = ["#c87094","#d15a3b","#a5553e","#238a77","#d0872c","#684cac"][pet];
+  return <g transform={berry ? "translate(54 52) rotate(-6 148 220)" : "translate(61 51) rotate(6 148 220)"}>
+    <ellipse cx="149" cy="252" rx="116" ry="19" fill="#6ba571" opacity=".4" transform={berry ? "rotate(6 148 220)" : "rotate(-6 148 220)"}/>
+    <ellipse cx="148" cy="190" rx="82" ry="67" fill={fur} stroke={line} strokeWidth="4"/>
+    <ellipse cx="148" cy="205" rx="63" ry="49" fill="#fff2cf"/>
+    <image href={portraitUri(pet, "open", 1, "none")} x="42" y="-32" width="212" height="212"/>
+    {berry ? <g transform="translate(99 154) rotate(8 50 50)">
+      <path d="M50 94C26 92 -3 55 0 34Q4 6 50 14Q96 6 100 34C103 55 74 92 50 94" fill="url(#berry)" stroke="#d94569" strokeWidth="4"/>
+      <path d="M50 11Q23 -2 15 13L37 21L21 33Q33 38 49 26Q54 44 68 39L63 23L85 18Q74 5 59 10Q65 -2 57 -7Z" fill="#99dd76" stroke="#5ea25e" strokeWidth="3"/>
+      {[[19,42],[43,46],[69,50],[35,64],[56,72],[79,35]].map(([x,y])=><ellipse key={x} cx={x} cy={y} rx="3" ry="5" fill="#ffe3a7"/>)}
+    </g> : <g transform="translate(99 161)">
+      <rect x="5" y="13" width="90" height="73" rx="27" stroke="#a75236" strokeWidth="4" fill="#e08944"/>
+      <path d="M9 12H91V31Q87 42 79 33V43Q70 55 64 41V30Q42 40 33 28V48Q24 59 20 47V36Q5 36 9 12" fill="#ffcb41" stroke="#ca7524" strokeWidth="3"/>
+      <rect x="2" y="4" width="96" height="15" rx="7" fill="#ffe991" stroke="#ad5726" strokeWidth="4"/>
+      <path d="M50 57C33 40 26 61 50 74C74 61 67 40 50 57" fill="#fff0b9"/>
+    </g>}
+    {[-1,1].map(i=><g key={i} transform={`translate(148 0) scale(${i} 1)`}>
+      <ellipse cx="73" cy="235" rx="28" ry="34" transform="rotate(24 73 235)" fill={fur} stroke={line} strokeWidth="4"/>
+      <ellipse cx="71" cy="239" rx="13" ry="12" fill={berry ? "#ff8fa9" : "#ffa784"}/>
+      <path d="M63 221h0M73 218h0M83 222h0" stroke="#ffe4d1" strokeWidth="7" strokeLinecap="round"/>
+      <ellipse cx="54" cy="187" rx="26" ry="20" transform="rotate(-29 54 187)" fill={fur} stroke={line} strokeWidth="4"/>
+      <path d="M34 190Q37 179 49 175" fill="none" stroke="#fff" opacity=".7" strokeWidth="5" strokeLinecap="round"/>
+    </g>)}
+  </g>;
+}
+
+function Hillside({ left, pet }: { left: boolean; pet: number }) {
+  return <svg viewBox="0 0 400 380" className={left ? "field-friend left" : "field-friend right"} overflow="visible">
+    <g transform={left ? "" : "translate(400) scale(-1 1)"}>
+      <path stroke="#ecb199" strokeWidth="22" d="M-60 146L421 185M-60 193L421 232"/>
+      <path stroke="#fff2d3" strokeWidth="17" d="M-60 143L421 182M-60 190L421 229"/>
+      {[-25,40,105,170,235,300,365,430].map(x=><g key={x} transform={`translate(${x} ${100 + x*.08}) rotate(5)`}>
+        <path d="M-16 148V8L0 -9L16 8V148" fill="#fff6dd" stroke="#ebb397" strokeWidth="3" strokeLinejoin="round"/>
+        <circle cy="45" r="4" fill="#e4b296"/>
+      </g>)}
+      <path d="M-80 185Q32 109 121 221T292 223Q355 150 415 199L414 290H-80" fill="var(--leaf)"/>
+      <path d="M-76 265Q223 192 430 275V355H-76Z" fill="var(--high)"/>
+    </g>
+    <Friend berry={left} pet={pet}/>
+    <g transform={left ? "" : "translate(400) scale(-1 1)"}>
+      <path d="M-80 227Q-38 176 12 241Q56 216 60 273Q96 262 110 309Q164 301 168 348Q216 297 276 327Q302 280 328 294Q373 234 450 298V440H-80Z" fill="var(--leaf)"/>
+      <path d="M-80 285Q-10 206 54 290Q84 275 127 336Q164 319 204 367Q270 313 306 345Q367 275 450 314V560H-80Z" fill="var(--low)"/>
+      {[[12,237,1.4],[61,274,.65],[89,306,1],[134,341,1.55],[198,374,.8],[276,339,.9],[331,308,1.5],[375,279,.7],[44,356,1.8],[242,395,1.3],[382,375,1.9]].map(([x,y,s],i) =>
+        <Daisy key={x} x={x} y={y} size={s} pink={i%3===0}/>)}
+      {[[10,292],[86,347],[296,370],[363,334],[218,356],[358,218],[18,177]].map(([x,y])=><path key={x} transform={`translate(${x} ${y})`} d="M0 0Q-10 -27 -25 -24Q-24 -5 0 0Q-4 -36 11 -38Q20 -23 0 0Q16 -23 30 -17Q23 -2 0 0" fill="var(--shade)"/>)}
+    </g>
+    <path d="M215 13C201 -15 180 5 208 28C241 21 240 1 215 13" transform={left ? "translate(108 50) rotate(13 210 15)" : "translate(-130 32) rotate(-20 210 15)"} fill="#ff83a1" stroke="#fff" strokeWidth="4"/>
+  </svg>;
+}
+
+function Windmill() {
+  return <svg className="mill" viewBox="0 0 260 240">
+    <path d="M65 225L97 87H153L184 225" fill="#fff8d8" stroke="#ea986c" strokeWidth="4"/>
+    <path d="M64 94Q125 -37 186 94Z" fill="#ff9891" stroke="#d26a66" strokeWidth="5"/>
+    <path d="M67 201H185M72 184H180" stroke="#eeae75" strokeWidth="9"/>
+    <path d="M110 226V197A15 15 0 0 1 140 197V226" fill="#bc7475"/>
+    <circle cx="125" cy="141" r="12" fill="#83ced8" stroke="#eca168" strokeWidth="4"/>
+    <g className="windmill">
+      {[20,110,200,290].map(a=><g key={a} transform={`rotate(${a} 125 98)`}>
+        <path d="M125 98V7H151L141 69H125" stroke="#bb7772" strokeWidth="4" fill="#fff5cb" strokeLinejoin="round"/>
+        <path d="M125 24H146M125 40H145M125 56H142" stroke="#ebaa78" strokeWidth="3"/>
+      </g>)}
+      <circle cx="125" cy="98" r="14" fill="#ffcb57" stroke="#c77458" strokeWidth="4"/>
+    </g>
+    <path d="M0 238Q19 170 58 205Q94 196 99 225Q164 228 178 208Q213 171 222 204Q243 193 260 238" fill="#8dd399"/>
+  </svg>;
+}
+
+// Fixed scenery lives outside the board canvas so a swap never redraws the field.
+export const ChapterScene = memo(function ChapterScene({ chapter }: { chapter: ChapterDef }) {
+  const i = chapter.id - 1;
+  const [sky, horizon, high, low, leaf, dark] = scenes[i];
+  const paint = { "--sky": sky, "--light": horizon, "--high": high, "--low": low, "--leaf": leaf, "--shade": dark } as CSSProperties;
+  return <div className="meadow" data-testid="chapter-scene" style={paint} aria-hidden>
+    <svg className="skyline" viewBox="0 0 1440 850" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="berry" x2="0" y2="1"><stop stopColor="#ff99a2"/><stop offset="1" stopColor="#f93565"/></linearGradient>
+        <g id="farm-cloud">
+          <path d="M0 80Q0 54 28 53C30 4 92 1 101 43Q122 28 140 56Q171 52 173 80Z" fill="#fffaf0"/>
+          <path d="M12 81Q86 73 170 81" fill="none" stroke="#ffd6df" strokeWidth="6" strokeLinecap="round"/>
         </g>
-      ))}
-    </>
-  );
-}
-
-function CloudScene({ h }: { h: number }) {
-  return (
-    <>
-      <rect width="540" height={h} fill="#FFF4E4" />
-      {Array.from({ length: Math.ceil(h / 110) }, (_, i) => (
-        <g key={i}>
-          <ellipse cx="120" cy={52 + i * 110} rx="70" ry="26" fill="#FFFFFF" />
-          <ellipse cx="400" cy={70 + i * 110} rx="80" ry="28" fill="#FFFDF8" />
-          <ellipse cx="250" cy={90 + i * 110} rx="54" ry="18" fill="#FFE8C9" />
-          <path d={"M70 " + (120 + i * 110) + " Q150 " + (70 + i * 110) + " 230 " + (120 + i * 110)} stroke="#FFB3CC" strokeWidth="8" fill="none" />
-          <path d={"M78 " + (120 + i * 110) + " Q150 " + (80 + i * 110) + " 222 " + (120 + i * 110)} stroke="#FFE08A" strokeWidth="6" fill="none" />
-          <path d={"M86 " + (120 + i * 110) + " Q150 " + (90 + i * 110) + " 214 " + (120 + i * 110)} stroke="#BDE8B0" strokeWidth="5" fill="none" />
-          <ellipse cx="430" cy={130 + i * 110} rx="16" ry="20" fill="#FFB3CC" />
-          <path d={"M430 " + (150 + i * 110) + " v18"} stroke="#C9844A" strokeWidth="2" />
-          <ellipse cx="470" cy={150 + i * 110} rx="14" ry="18" fill="#BDE8B0" />
-        </g>
-      ))}
-    </>
-  );
-}
-
-function ForestScene({ h }: { h: number }) {
-  return (
-    <>
-      <rect width="540" height={h} fill="#E7F6E4" />
-      {Array.from({ length: Math.ceil(h / 120) }, (_, i) => (
-        <g key={i}>
-          <ellipse cx="80" cy={70 + i * 120} rx="50" ry="70" fill="#B7D9A8" />
-          <ellipse cx="470" cy={74 + i * 120} rx="56" ry="72" fill="#A8D19A" />
-          <path d={"M0 " + (150 + i * 120) + " Q160 " + (130 + i * 120) + " 320 " + (154 + i * 120) + " T540 " + (148 + i * 120)} stroke="#8FD3FF" strokeWidth="10" fill="none" />
-          <ellipse cx="250" cy={132 + i * 120} rx="18" ry="12" fill="#FF5D7A" />
-          <circle cx="244" cy={128 + i * 120} r="3" fill="#FFF" />
-          <circle cx="256" cy={134 + i * 120} r="2.4" fill="#FFF" />
-          <rect x="246" y={140 + i * 120} width="8" height="16" fill="#F3C79A" />
-          <rect x="330" y={100 + i * 120} width="46" height="36" rx="8" fill="#C9844A" />
-          <polygon points={"330," + (100 + i * 120) + " 353," + (78 + i * 120) + " 376," + (100 + i * 120)} fill="#8A5430" />
-          <circle cx="180" cy={90 + i * 120} r="3" fill="#FFE08A" className="firefly" />
-          <circle cx="390" cy={150 + i * 120} r="2.4" fill="#FFF6C8" className="firefly" />
-        </g>
-      ))}
-    </>
-  );
-}
-
-function DessertScene({ h }: { h: number }) {
-  return (
-    <>
-      <rect width="540" height={h} fill="#FFF1DC" />
-      {Array.from({ length: Math.ceil(h / 130) }, (_, i) => (
-        <g key={i}>
-          <rect x="48" y={78 + i * 130} width="70" height="62" rx="8" fill="#F6D7A8" />
-          <polygon points={"48," + (78 + i * 130) + " 83," + (48 + i * 130) + " 118," + (78 + i * 130)} fill="#E8A86A" />
-          <rect x="200" y={70 + i * 130} width="86" height="70" rx="10" fill="#FFE0B8" />
-          <path d={"M196 " + (70 + i * 130) + " H290"} stroke="#FF8FB1" strokeWidth="10" />
-          <path d={"M196 " + (70 + i * 130) + " H290"} stroke="#FFF6E4" strokeWidth="10" strokeDasharray="10 10" />
-          <ellipse cx="430" cy={100 + i * 130} rx="28" ry="22" fill="#F0B429" />
-          <path d={"M418 " + (100 + i * 130) + " h24 M430 " + (88 + i * 130) + " v24"} stroke="#C9841A" strokeWidth="2" />
-          <circle cx="150" cy={150 + i * 130} r="10" fill="#FFB3CC" />
-          <circle cx="176" cy={156 + i * 130} r="8" fill="#BDE8B0" />
-          <circle cx="500" cy={160 + i * 130} r="9" fill="#D3C4FA" />
-        </g>
-      ))}
-    </>
-  );
-}
-
-function StarScene({ h }: { h: number }) {
-  return (
-    <>
-      <rect width="540" height={h} fill="#2C2750" />
-      {Array.from({ length: Math.ceil(h / 100) }, (_, i) => (
-        <g key={i}>
-          <circle cx="80" cy={36 + i * 100} r="2" fill="#FFF6C8" />
-          <circle cx="220" cy={28 + i * 100} r="2.2" fill="#FFE08A" />
-          <circle cx="390" cy={32 + i * 100} r="2" fill="#FFF6C8" />
-          <circle cx="140" cy={70 + i * 100} r="18" fill="#C9A8FF" />
-          <ellipse cx="140" cy={70 + i * 100} rx="28" ry="6" fill="none" stroke="#FFE08A" strokeWidth="3" />
-          <path d={"M40 " + (50 + i * 100) + " L90 " + (30 + i * 100)} stroke="#FFF6C8" strokeWidth="2" />
-          <path d={"M430 " + (28 + i * 100) + " A22 22 0 1 0 452 " + (58 + i * 100) + " A16 16 0 1 1 430 " + (28 + i * 100)} fill="#FFE9A8" />
-          <path d={"M300 " + (80 + i * 100) + " Q360 " + (40 + i * 100) + " 420 " + (86 + i * 100)} stroke="#8FD3FF" strokeWidth="6" fill="none" opacity="0.7" />
-          <path d={"M40 " + (150 + i * 100) + " Q160 " + (120 + i * 100) + " 280 " + (154 + i * 100)} stroke="#C9A8FF" strokeWidth="3" fill="none" opacity="0.7" />
-        </g>
-      ))}
-    </>
-  );
-}
+      </defs>
+      <use href="#farm-cloud" x="58" y="168"/><use href="#farm-cloud" x="1075" y="155"/>
+      <use href="#farm-cloud" x="272" y="68"/><use href="#farm-cloud" x="1275" y="41"/>
+      <path d="M-40 420Q120 275 285 345T756 337T1129 364T1510 320V850H-40" fill="var(--light)" opacity=".74"/>
+      <path d="M-40 400Q126 372 285 418T756 390T1129 385T1510 395V850H-40" fill="var(--light)"/>
+      <path d="M-40 438Q237 339 449 458T988 448T1490 400V850H-40" fill="var(--high)"/>
+      <path d="M-40 510Q302 394 613 556T1510 432V850H-40" fill="var(--low)"/>
+      <path d="M-40 560Q174 630 547 550T1510 574V850H-40" fill="var(--high)"/>
+      <path d="M-40 730Q692 637 1490 767V850H-40" fill="var(--leaf)"/>
+      {Array.from({length: 32}, (_,k) => <path key={k} className="glint" transform={`translate(${(k*179+29*(k%5)+35)%1440} ${(k*53+71*(k%7)+17)%350}) scale(${.44+(k%5)/7})`} d="M0 -12Q1 -1 10 0Q1 2 0 12Q-2 2 -10 0Q-2 -1 0 -12" fill="#fffde4"/>)}
+    </svg>
+    {i === 0 ? <>
+      <Windmill/>
+      <svg className="rainbow" viewBox="0 0 300 173">
+      {["#ff97aa","#ffbc8a","#ffe190","#9bdfbc","#a7c8f7","#ccb1f8"].map((c,i)=>
+        <path key={c} d={`M${15+i*13} 150a${135-i*13} ${135-i*13} 0 0 1 ${270-i*26} 0`} stroke={c} strokeWidth="14" fill="none"/>)}
+      <use href="#farm-cloud" transform="translate(-48 95) scale(.78)"/>
+      <use href="#farm-cloud" transform="translate(222 117) scale(.62)"/>
+    </svg>
+    </> : <>
+      <div className="distant-site left"><LandmarkArt index={i * 4 + (i === 4 ? 2 : 0)}/></div>
+      <div className="distant-site right"><LandmarkArt index={i * 4 + 3}/></div>
+    </>}
+    {[false,true].map(right=><svg key={Number(right)} viewBox="0 0 450 150" className={right ? "bunting right" : "bunting left"}>
+      <path d="M-15 7Q159 194 461 -20" fill="none" stroke="#e09387" strokeWidth="5"/>
+      {[.09,.21,.34,.46,.58,.7,.82,.93].map((t,i)=><g key={i} transform={`translate(${-15+348*t+128*t*t} ${7+374*t-401*t*t}) rotate(${Math.atan2(374-802*t,348+256*t)*180/Math.PI})`}>
+        <path d="M-20 0H20L0 39Z" fill={["#ff91a9","#ffca58","#84d9be","#bd9ff8"][i%4]} stroke="#fffbea" strokeWidth="4" strokeLinejoin="round"/>
+        <path d="M-11 7H11" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="3 2"/>
+      </g>)}
+    </svg>)}
+    <Hillside left pet={friends[i][0]}/><Hillside left={false} pet={friends[i][1]}/>
+  </div>;
+});

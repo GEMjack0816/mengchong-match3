@@ -372,9 +372,11 @@ test.describe("mobile controls", () => {
     }
   });
 
-  test("all room themes export every pet in front of the furniture", async ({ page }) => {
+  test("illustrated room exports all six SVG pets above furniture in every theme", async ({ page }) => {
     await openGame(page);
     await page.getByTestId("open-house").tap();
+    if (await page.getByTestId("room-mode").isVisible()) await page.getByTestId("room-mode").click();
+    await expect(page.getByTestId("room-art")).toBeVisible();
     await page.evaluate(() => {
       const draw = CanvasRenderingContext2D.prototype.drawImage;
       CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: Parameters<typeof draw>) {

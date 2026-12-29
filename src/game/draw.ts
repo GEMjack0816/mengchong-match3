@@ -2,6 +2,8 @@ import type { AccessoryId } from "./types";
 import { portraitTile } from "./portraits";
 
 export interface DrawAnimalOpts {
+  special?: boolean;
+  selected?: boolean;
   accessory?: AccessoryId;
   idleKind?: number;
   idleQ?: number;
@@ -334,12 +336,12 @@ export function drawAnimal(
 ): void {
   ctx.save();
   const idle = applyIdle(ctx, t, R, opts.idleKind ?? 0, opts.idleQ ?? 0);
-  const state = happy || idle.happy ? "laugh" : blink || idle.blink ? "blink" : "open";
+  const state = opts.selected ? "wink" : happy || idle.happy ? "laugh" : blink || idle.blink ? "blink" : "open";
   const level = opts.stage ?? 1;
   const sprite = portraitTile(t, state, level, opts.accessory ?? "none");
-  const size = R * (level >= 4 ? 2.87 : level > 1 ? 2.79 : 2.72);
+  const size = R * (opts.special ? 2.32 : level >= 4 ? 3.21 : level > 1 ? 3.15 : 3.09);
   ctx.scale(1 + idle.puff * .05, 1 - idle.puff * .03);
-  if (sprite.width) ctx.drawImage(sprite, -size / 2, -size / 2 - 1, size, size);
+  if (sprite.width) ctx.drawImage(sprite, -size / 2, -size / 2 - (t === 4 || t === 3 ? 1 : 0), size, size);
   ctx.restore();
 }
 

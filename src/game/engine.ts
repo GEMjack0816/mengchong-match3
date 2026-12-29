@@ -1820,7 +1820,7 @@ export class Game {
     }
     const happy = popping && popQ >= 0.18;
     const blinkPhase = (now + seed * 40) % 3400;
-    const blink = popping ? popQ < 0.18 : blinkPhase < 130;
+    const blink = popping ? popQ < 0.18 : !this.reducedMotion && blinkPhase < 130;
     const cellIndex = cell.r * N + cell.c;
     const idle = this.reducedMotion ? null : this.idleAnims.find((a) => a.cell === cellIndex);
     const idleQ = idle ? clamp((now - idle.t0) / idle.dur, 0, 1) : 0;
@@ -1846,7 +1846,8 @@ export class Game {
       drawRainbowStarburst(ctx, half, now);
       drawPulseHalo(ctx, half, size, now, seed, "#FFFFFF", "#C9A8FF");
     }
-    drawTile(ctx, p.sp === "rainbow" ? 6 : p.t);
+    // The lacquered square is a visual cue reserved for power-ups.
+    if (p.sp !== "none") drawTile(ctx, p.sp === "rainbow" ? 6 : p.t);
 
     if (p.sp === "row" || p.sp === "col") {
       ctx.save();
@@ -1930,6 +1931,8 @@ export class Game {
       const worn = p.t >= 0 ? this.hooks.getWorn?.(p.t) ?? "none" : "none";
       drawAnimal(ctx, p.t, R, blink, happy, {
         accessory: worn,
+        special: p.sp !== "none",
+        selected: this.selected === cellIndex && this.phase === "idle",
         idleKind: idle ? 1 : 0,
         idleQ,
         stage: this.hooks.getPetLevel?.(p.t) ?? 1,
@@ -1981,9 +1984,9 @@ export class Game {
 
     if (cell && this.selected === cell.r * N + cell.c && this.phase === "idle") {
       ctx.save();
-      ctx.strokeStyle = "#FF6F9C";
-      ctx.lineWidth = 3;
-      const k = 1 + 0.04 * Math.sin(now / 150);
+      ctx.strokeStyle = "#fff4c6";
+      ctx.lineWidth = 3.2;
+      const k = this.reducedMotion ? 1 : 1 + 0.04 * Math.sin(now / 150);
       rr(ctx, x - half * k - 1, y - half * k - 1, size * k + 2, size * k + 2, 14);
       ctx.stroke();
       ctx.restore();

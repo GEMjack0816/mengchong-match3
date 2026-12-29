@@ -102,9 +102,11 @@ test.describe("V7 P0 and P1 locks", () => {
     expect(errors, errors.join("\n")).toEqual([]);
   });
 
-  test("P0-2 photo restores mint night wood floor and grounded cat tree", async ({ page }) => {
+  test("P0-2 illustrated photo restores mint night wood floor and grounded cat tree", async ({ page }) => {
     const errors = await boot(page, { width: 390, height: 844 });
     await page.getByTestId("open-house").click();
+    if (await page.getByTestId("room-mode").isVisible()) await page.getByTestId("room-mode").click();
+    await expect(page.getByTestId("room-art")).toBeVisible();
     await expect(page.getByTestId("pet-house-scene")).toBeVisible();
     await page.getByTestId("theme-mint").click();
     for (let i = 0; i < 4; i++) {
