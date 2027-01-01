@@ -20,6 +20,18 @@ npm run build
 npm run preview
 ```
 
+## 毛绒棋子和离线版
+
+棋盘和收集目标共用 `src/board-art/` 下的透明 WebP 图集。每列是一只宠物，每行是一种表情或转头姿势。棋盘按需加载原装和已穿戴的装扮。图集已随源码附带，普通构建无需启动 3D 渲染器。
+
+每只玩偶有 23 个姿势。空闲约 2.3 秒后，同一行的相邻玩偶会歪头对视、闭眼蹭脸。手指按下即停止互动。通关时先保存进度，玩偶从两侧依次举爪，再一起跳起，随后结算剩余步数。可直接跳过奖励。互动和庆祝动作见 `src/game/boardSocial.ts`。
+
+待机 12 秒后，玩偶会轮流打哈欠。交换未消除时，两只玩偶回到原位后撅嘴。第 2 波连消起，周围最多 5 只玩偶举爪欢呼。情绪跟随玩偶编号，不写入存档，减少动态效果时关闭。触发条件和动作曲线见 `src/game/boardEmotions.ts`。眨眼按玩偶编号错开，歪头和抖耳最多同时出现两只。轻点选中会跳起一次，再点相邻格可立即交换，无需等待落地。开启系统的减少动态效果后，保留静态选中框和表情。动作节奏和弹跳轨迹在 `src/game/plushMotion.ts` 中调整。
+
+修改小屋宠物模型或材质后，在装有 Chrome 并支持 WebGL 2 的环境运行 `npm run art:board` 重新渲染全部图集。只改了个别发饰时，可以运行 `npm run art:board -- bow strawberry`。机位与坐姿在 `src/room3d/boardStudio.ts` 中调整。更新后可用 `npm test -- tests/board-plush.spec.ts` 检查图集边缘和点击反应。
+
+运行 `npm run portable` 可生成包含全部装扮的单文件版 `dist/portable/萌宠消消乐.html`，直接用浏览器打开即可。常规构建会重建 `dist`，需要同时保留两种版本时请最后运行单文件构建。
+
 ## 部署到 Vercel
 
 1. 将本仓库导入 [Vercel](https://vercel.com/)。

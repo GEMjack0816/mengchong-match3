@@ -11,7 +11,7 @@ const gums = [
   ["#FFF9F6", "#FFD5F0", "#92BCFF", "#794EC6"],
 ];
 const trays = [
-  ["#76506e", "#a77994", "#825a79"],
+  ["#70516e", "#a87b97", "#805c7d"],
   ["#754A56", "#BA7866", "#9B5C56"],
   ["#2C6269", "#488D86", "#396975"],
   ["#794463", "#AA667F", "#8A4769"],
@@ -92,6 +92,13 @@ export function drawTray(ctx: Pen, chapter: number) {
         pen.fill();
         rr(pen, left + 2, top + 1, CELL - 4, CELL - 3, 18);
         pen.fillStyle = colors[(x + y) % 2 ? 2 : 0];
+        pen.fill();
+        const pocket = pen.createLinearGradient(left, top, left + 4, top + CELL);
+        pocket.addColorStop(0, "rgba(48,16,49,.36)");
+        pocket.addColorStop(.36, "rgba(62,20,55,.08)");
+        pocket.addColorStop(.9, "rgba(255,205,223,.075)");
+        pocket.addColorStop(1, "rgba(255,219,231,.2)");
+        pen.fillStyle = pocket;
         pen.fill();
         drawPaw(pen, left + CELL / 2, top + CELL / 2, 17, "rgba(255,224,229,.13)");
       }

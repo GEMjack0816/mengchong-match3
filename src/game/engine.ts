@@ -1,10 +1,15 @@
+import { PARTY_MS, moveSocial, victoryPose } from "./boardSocial";
+import { BoardEmotions, drawReaction, moveReaction } from "./boardEmotions";
+import { drawHopAccents, HOP_MS, IdleMotion, selectHop } from "./plushMotion";
 import { Sfx } from "./audio";
 import { drawFusion, drawSkillMarks, FUSIONS, FUSION_MS, type Fusion } from "./feedback";
+import { dressBurst, drawBurstParticle, drawTakeoff, popPose, releaseAt } from "./plushPop";
 import { drawTile, drawTray } from "./boardArt";
 import { chapterOf, getLevel, mulberry32 } from "./chapters";
 import {
   MACARON_RAINBOW,
   drawAnimal,
+  plushSize,
   drawBubbleOverlay,
   drawChainOverlay,
   drawHoneyOverlay,
@@ -17,7 +22,6 @@ import {
   drawHeartBadge,
   drawOrbitSparkles,
   drawStripeCandyBands,
-  ellipse,
   heartPath,
   rr,
   sparklePath,
@@ -36,7 +40,6 @@ import type {
   Grid,
   Group,
   Hud,
-  IdleAnim,
   Mode,
   Overlay,
   Particle,
@@ -91,6 +94,8 @@ export interface GameHooks {
   getCompanion?: () => { pet: number; level: number; rare: RarePetId | null };
 }
 
+const BONUS_POP_MS = 110;
+
 export class Game {
   grid: Grid = [];
   pos = new Map<number, { x: number; y: number }>();
@@ -129,8 +134,10 @@ export class Game {
   bubbles: boolean[][] = emptyGrid(false);
   chains: boolean[][] = emptyGrid(false);
   portals: PortalPair[] = [];
-  idleAnims: IdleAnim[] = [];
-  nextIdleAt = 0;
+  private idleMotion = new IdleMotion();
+  private emotions = new BoardEmotions();
+  private partyAt: number | null = null;
+  private selectedAt = -Infinity;
   slowUntil = 0;
   lastMoveWin = false;
   bonusLeft = 0;
@@ -149,6 +156,8 @@ export class Game {
   private streakUntil = 0;
 
   private resetFeedback(): void {
+    this.partyAt = null;
+    this.emotions.wake(this.time);
     this.banners = [];
     this.fusion = null;
     this.skillMarks = null;
@@ -172,6 +181,7 @@ export class Game {
   }
 
   reset(mode: Mode, level: number): void {
+    this.idleMotion.reset(this.time);
     this.pendingSwap = null;
     this.pointer = null;
     this.mode = mode;
@@ -268,6 +278,7 @@ export class Game {
   }
 
   restore(snap: BoardSnapshot, sfx: Sfx): void {
+    this.idleMotion.reset(this.time);
     this.pendingSwap = null;
     this.pointer = null;
     this.lastAction = this.time;
@@ -811,6 +822,7 @@ export class Game {
     if (this.phase !== "idle") return;
     const cell = this.cellFromXY(x, y);
     if (cell < 0) return;
+    this.emotions.wake(this.time);
     if (this.aimMode !== "none") {
       this.applyAim(cell, sfx);
       return;
@@ -848,6 +860,7 @@ export class Game {
     const cell = p.cell;
     if (this.selected === null) {
       this.selected = cell;
+      this.selectedAt = this.time;
       sfx.play("select");
       return;
     }
@@ -861,6 +874,7 @@ export class Game {
       this.trySwap(a, cell, sfx);
     } else {
       this.selected = cell;
+      this.selectedAt = this.time;
       sfx.play("select");
     }
   }
@@ -871,6 +885,7 @@ export class Game {
     this.selected = null;
     this.pointer = null;
     this.hint = this.findHint();
+    this.emotions.wake(this.time);
     this.lastAction = this.time - 5000;
     this.syncHud();
   }
@@ -895,6 +910,7 @@ export class Game {
     const pb = this.grid[Math.floor(b / N)][b % N];
     if (!pa || !pb) return;
     if (this.locked(a) || this.locked(b)) {
+      if (!this.reducedMotion) this.emotions.pout(this.time,pa,pb);
       sfx.play("invalid");
       return;
     }
@@ -918,6 +934,7 @@ export class Game {
             this.syncPos(pa.id);
             this.syncPos(pb.id);
             this.phase = "idle";
+            if (!this.reducedMotion) this.emotions.pout(this.time,pa,pb);
             this.lastAction = this.time;
             this.syncHud();
           });
@@ -1319,6 +1336,8 @@ export class Game {
     const counts = new Array<number>(6).fill(0);
     let sx = 0;
     let sy = 0;
+    const bonus = this.phase === "bonus";
+    const popWait = bonus ? BONUS_POP_MS : POP_MS;
     const hit = new Set<number>([...res.removed, ...res.kept]);
     for (const i of hit) {
       const r = Math.floor(i / N);
@@ -1353,7 +1372,12 @@ export class Game {
       if (!rainbow) counts[p.t]++;
       sx += this.cx(i);
       sy += this.cy(i);
+      const start = this.particles.length;
       this.burst(i, col, p.sp !== "none" ? 14 : 9, p.sp !== "none" ? 1.45 : 1.15, tint);
+      if (!rainbow) {
+        const tier = 1 + (this.streak?.hits ?? 0) + (p.sp === "none" ? 0 : 1);
+        dressBurst(this.particles, start, p.t, this.time + popWait * releaseAt, tier, bonus);
+      }
       gained += p.sp === "none" ? 60 : 150;
       n++;
     }
@@ -1368,6 +1392,7 @@ export class Game {
         this.streakUntil = this.time + 1240;
       }
       const hit = this.phase === "bonus" ? 1 : this.streak?.hits ?? 1;
+      if (hit >= 2 && !this.reducedMotion) this.emotions.celebrate(this.time,this.grid,res.removed,hit);
       const anchorPiece = res.removed.has(anchor) ? this.grid[Math.floor(anchor / N)][anchor % N] : null;
       let main = counts.indexOf(Math.max(...counts));
       if (anchorPiece && anchorPiece.sp !== "rainbow" && anchorPiece.t >= 0 && counts[anchorPiece.t] > 0 && counts[anchorPiece.t] >= Math.max(...counts) - 1) {
@@ -1387,7 +1412,6 @@ export class Game {
       this.addSkillCharge(n);
     }
     this.syncHud();
-    const popWait = this.phase === "bonus" ? 110 : POP_MS;
     this.after(popWait, () => {
       for (const i of res.removed) {
         const r = Math.floor(i / N);
@@ -1522,15 +1546,15 @@ export class Game {
     const stars = Math.max(1, this.currentStars());
     this.hooks.onWinReady?.({ level: this.level, score: this.score, stars, lastMoveWin: last });
     this.hooks.onSettled?.();
-    const go = (): void => {
-      if (this.moves > 0) this.startBonus(sfx);
-      else this.finishWin();
-    };
+    // Save the win immediately, while the full board is still in place.
+    // Enter the skippable bonus phase before the first reward consumes a toy.
+    this.emotions.wake(this.time);
+    this.partyAt = this.reducedMotion ? null : this.time;
+    if (this.partyAt !== null) this.confettiUntil = this.time + PARTY_MS;
     if (last) {
       this.banner("极限通关！", "最后一步刚好完成目标～", "#FF8FB1", 700);
-      this.confettiUntil = this.time + 1000;
-      this.after(220, go);
-    } else go();
+      this.after(this.reducedMotion ? 220 : PARTY_MS, () => this.finishWin());
+    } else this.startBonus(sfx);
   }
 
   startBonus(sfx: Sfx): void {
@@ -1540,9 +1564,14 @@ export class Game {
     this.phase = "bonus";
     this.bonusLeft = this.moves;
     this.skipBonus = false;
-    this.banner("剩余步数大奖励", "点跳过可立刻结算", "#E0A100", 900);
+    const reward = () => {
+      this.partyAt = null;
+      if (!this.skipBonus) this.banner("剩余步数大奖励", "点跳过可立刻结算", "#E0A100", 900);
+      this.stepBonus(sfx);
+    };
     this.syncHud(true);
-    this.stepBonus(sfx);
+    if (this.partyAt === null) reward();
+    else this.after(PARTY_MS, reward);
   }
 
   skipBonusNow(): void {
@@ -1607,6 +1636,7 @@ export class Game {
   }
 
   finishWin(): void {
+    this.partyAt = null;
     this.phase = "over";
     this.winSettled = true;
     this.completeCollectGoals();
@@ -1700,6 +1730,11 @@ export class Game {
       return p < 1;
     });
     for (const pt of this.particles) {
+      if (pt.emitAt !== undefined) {
+        // Lock the explosion to the toy, even during special-candy slow motion.
+        pt.life = (now - pt.emitAt) / 1000;
+        continue;
+      }
       if (pt.delay > 0) {
         pt.delay -= step;
         continue;
@@ -1734,20 +1769,22 @@ export class Game {
       if (this.banners.at(-1) !== latest) this.syncHud();
     }
     this.shake = Math.max(0, this.shake - step * 2.2);
-    this.idleAnims = this.idleAnims.filter((a) => now - a.t0 < a.dur);
-    if (this.phase === "idle" && now > this.nextIdleAt) {
-      this.nextIdleAt = now + 1600 + rand(1400);
-      const cells: number[] = [];
-      for (let i = 0; i < N * N; i++) if (this.grid[Math.floor(i / N)][i % N]) cells.push(i);
-      const picks = Math.min(3, cells.length);
-      for (let k = 0; k < picks; k++) {
-        const cell = cells[rand(cells.length)];
-        this.idleAnims.push({ cell, kind: 1, t0: now, dur: 900 + rand(400) });
-      }
+    const resting = this.phase === "idle" && this.overlay === "none" && this.aimMode === "none";
+    if (this.reducedMotion || this.overlay !== "none" || this.phase === "bonus") {
+      this.emotions.wake(now);
+    } else {
+      this.emotions.update(now,this.grid,resting && !this.pointer && this.selected===null,i=>{
+        const r=Math.floor(i/N),c=i%N;
+        return !!this.hint?.includes(i) || this.ice[r][c]>0 || !!this.honey[r][c] || !!this.bubbles[r][c] || this.chains[r][c] ||
+          this.portals.some(({enter,exit})=>(enter.r===r && enter.c===c)||(exit.r===r && exit.c===c));
+      });
+    }
+    if (resting && !this.reducedMotion) {
+      this.idleMotion.update(now,this.grid,i=>this.selected===i || !!this.hint?.includes(i));
     }
     if (this.phase !== "idle" || this.aimMode !== "none") {
       this.hint = null;
-    } else if (!this.hint && !this.pointer &&
+    } else if (!this.hint && !this.pointer && this.selected === null &&
         ((this.mode === "level" && this.moves <= 3 && !this.goalsDone()) || now - this.lastAction > 5000)) {
       this.hint = this.findHint();
       this.syncHud();
@@ -1774,7 +1811,7 @@ export class Game {
     }
     let alpha = 1;
     let landY = 0;
-    if (p.sq >= 0) {
+    if (p.sq >= 0 && p.popAt < 0 && !this.reducedMotion) {
       const q = (now - p.sq) / 380;
       if (q >= 0 && q < 1) {
         const k = Math.sin(q * Math.PI * 2.4) * Math.exp(-q * 3.4) * 0.24;
@@ -1791,41 +1828,35 @@ export class Game {
         sy *= s;
       }
     }
-    let popping = false;
-    let popQ = 0;
-    if (p.popAt >= 0) {
-      popping = true;
-      const popDur = this.phase === "bonus" ? 120 : POP_MS;
-      const q = clamp((now - p.popAt) / popDur, 0, 1);
-      popQ = q;
-      if (q < 0.22) {
-        const k = easeInOut(q / 0.22);
-        sx *= 1 + 0.34 * k;
-        sy *= 1 + 0.28 * k;
-      } else if (q < 0.48) {
-        const k = easeOutBack(clamp((q - 0.22) / 0.26, 0, 1));
-        sx *= 1.34 - 0.28 * k;
-        sy *= 1.28 - 0.22 * k;
-      } else if (q < 0.68) {
-        const k = (q - 0.48) / 0.2;
-        sx *= 1.06 + 0.42 * k;
-        sy *= 1.06 + 0.38 * k;
-      } else {
-        const k = (q - 0.68) / 0.32;
-        const s = 1.48 * (1 - k * k);
-        sx *= Math.max(0.01, s * 1.08);
-        sy *= Math.max(0.01, s * 0.92);
-      }
-      alpha = q < 0.7 ? 1 : 1 - (q - 0.7) / 0.3;
+    const popping = p.popAt >= 0;
+    let popQ = 0, angle = 0;
+    if (popping) {
+      const bonus = this.phase === "bonus";
+      popQ = clamp((now - p.popAt) / (bonus ? BONUS_POP_MS : POP_MS), 0, 1);
+      const pose = popPose(popQ, y, seed, this.reducedMotion, bonus);
+      if (!this.reducedMotion) drawTakeoff(ctx, x, y, popQ);
+      sx *= pose.x;
+      sy *= pose.y;
+      landY += pose.offset;
+      angle = pose.angle;
+      alpha = pose.alpha;
     }
-    const happy = popping && popQ >= 0.18;
-    const blinkPhase = (now + seed * 40) % 3400;
-    const blink = popping ? popQ < 0.18 : !this.reducedMotion && blinkPhase < 130;
+    const happy = popping && popQ >= .29;
     const cellIndex = cell.r * N + cell.c;
-    const idle = this.reducedMotion ? null : this.idleAnims.find((a) => a.cell === cellIndex);
-    const idleQ = idle ? clamp((now - idle.t0) / idle.dur, 0, 1) : 0;
-    const hinted = this.hint && cellIndex >= 0 ? this.hint.includes(cellIndex) : false;
-    if (hinted && !popping && !this.reducedMotion) {
+    const selected = this.selected === cellIndex && this.phase === "idle";
+    const live = !this.reducedMotion && !popping && this.phase === "idle" &&
+      this.aimMode === "none" && this.overlay === "none";
+    const hinted = !!this.hint?.includes(cellIndex);
+    const reaction = !this.reducedMotion && !popping && !selected && p.t>=0 && this.aimMode==="none" &&
+      this.overlay==="none" && (this.phase==="busy" || live) ? this.emotions.current(p.id,now) : undefined;
+    const social = this.partyAt !== null && !this.reducedMotion && p.t>=0 && !popping
+      ? victoryPose(now-this.partyAt,cell.r,cell.c)
+      : live && !selected && !hinted && !reaction ? this.emotions.neighbours.pose(p.id,cellIndex,now) : undefined;
+    const idle = live && !selected && !hinted && !reaction && !social ? this.idleMotion.pose(p.id,now) : undefined;
+    const blink = popping ? popQ < .29 : idle === "blink";
+    const age = now - this.selectedAt;
+    const hop = live && selected && p.t >= 0 && age >= 0 && age < HOP_MS ? selectHop(age,cell.r) : null;
+    if (hinted && !reaction && !selected && !popping && !this.reducedMotion) {
       const k = 0.08 * (0.5 + 0.5 * Math.sin(now / 160));
       sx += k;
       sy += k;
@@ -1836,6 +1867,7 @@ export class Game {
     ctx.save();
     ctx.globalAlpha = Math.max(0, alpha);
     ctx.translate(x, y + landY);
+    if (angle) ctx.rotate(angle);
     ctx.scale(sx, sy);
 
     if (p.sp === "row" || p.sp === "col") {
@@ -1924,48 +1956,50 @@ export class Game {
       ctx.globalAlpha = Math.max(0, alpha);
     }
 
+    // Keep the cell, selection border and obstacle overlays fixed under the hop.
+    if (selected) {
+      ctx.save();
+      ctx.strokeStyle = "#fff4c6";
+      ctx.lineWidth = 3.2;
+      const k = this.reducedMotion ? 1 : 1 + 0.04 * Math.sin(now / 150);
+      rr(ctx, -half * k - 1, -half * k - 1, size * k + 2, size * k + 2, 14);
+      ctx.stroke();
+      ctx.restore();
+    }
     const R = CELL * .3;
     ctx.save();
+    const worn = p.t >= 0 ? this.hooks.getWorn?.(p.t) ?? "none" : "none";
+    const level = p.t >= 0 ? this.hooks.getPetLevel?.(p.t) ?? 1 : 1;
+    if (social) moveSocial(ctx,social,p.t,worn,plushSize(R,level,p.sp!=="none"));
+    else if (reaction) moveReaction(ctx,reaction,cell.r);
+    if (hop) {
+      drawHopAccents(ctx,0,0,hop);
+      ctx.translate(0,hop.offset);
+      ctx.rotate(hop.angle);
+      ctx.scale(hop.x,hop.y);
+    }
     if (p.sp === "rainbow") drawRainbowStar(ctx, R * 1.05, now, blink);
     else {
-      const worn = p.t >= 0 ? this.hooks.getWorn?.(p.t) ?? "none" : "none";
+      // Neighbours turn toward the tapped toy, never across a row boundary.
+      const watching = live && this.selected !== null &&
+        Math.floor(this.selected / N) === cell.r ? this.selected - cellIndex : 0;
+      const look = watching === 1 ? "right" : watching === -1 ? "left" : undefined;
       drawAnimal(ctx, p.t, R, blink, happy, {
         accessory: worn,
         special: p.sp !== "none",
-        selected: this.selected === cellIndex && this.phase === "idle",
-        idleKind: idle ? 1 : 0,
-        idleQ,
-        stage: this.hooks.getPetLevel?.(p.t) ?? 1,
+        selected,
+        pose: hop?.frame ?? social?.frame ?? reaction?.frame ?? look ?? idle,
+        stage: level,
       });
     }
     ctx.restore();
 
+    if (reaction) drawReaction(ctx,reaction);
     if (cell) {
       if (this.honey[cell.r][cell.c]) drawHoneyOverlay(ctx, half);
       if (this.ice[cell.r][cell.c] > 0) drawIceOverlay(ctx, half, this.ice[cell.r][cell.c]);
       if (this.bubbles[cell.r][cell.c]) drawBubbleOverlay(ctx, half, now);
       if (this.chains[cell.r][cell.c] || p.chained) drawChainOverlay(ctx, half);
-    }
-
-    if (popping && popQ > 0.2 && popQ < 0.8) {
-      const puff = Math.sin(clamp((popQ - 0.2) / 0.6, 0, 1) * Math.PI);
-      ctx.save();
-      ctx.globalAlpha *= 0.35 + 0.45 * puff;
-      ctx.fillStyle = "#FF8FB1";
-      for (const sd of [-1, 1]) {
-        ellipse(ctx, sd * R * 1.02, R * 0.34, R * (0.2 + 0.2 * puff), R * (0.15 + 0.15 * puff));
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-    if (popping && popQ >= 0.62 && popQ < 0.86) {
-      const f = (popQ - 0.62) / 0.24;
-      ctx.save();
-      ctx.globalAlpha *= 0.75 * (1 - f);
-      ctx.fillStyle = "#FFFFFF";
-      ellipse(ctx, 0, 0, half * (0.7 + 0.8 * f), half * (0.7 + 0.8 * f));
-      ctx.fill();
-      ctx.restore();
     }
 
     if (p.sp === "row") {
@@ -1982,16 +2016,7 @@ export class Game {
     }
     ctx.restore();
 
-    if (cell && this.selected === cell.r * N + cell.c && this.phase === "idle") {
-      ctx.save();
-      ctx.strokeStyle = "#fff4c6";
-      ctx.lineWidth = 3.2;
-      const k = this.reducedMotion ? 1 : 1 + 0.04 * Math.sin(now / 150);
-      rr(ctx, x - half * k - 1, y - half * k - 1, size * k + 2, size * k + 2, 14);
-      ctx.stroke();
-      ctx.restore();
-    }
-    if (hinted && !popping && this.selected !== cellIndex) {
+    if (hinted && !popping && !selected) {
       ctx.save();
       ctx.strokeStyle = "rgba(255,171,32," + (0.8 + 0.2 * Math.sin(now / 160)).toFixed(3) + ")";
       ctx.lineWidth = 3.5;
@@ -2058,10 +2083,19 @@ export class Game {
       }
       ctx.restore();
     }
+    // Lift jumping toys above their neighbours without reordering the grid.
+    let lifted = false;
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
       const p = this.grid[r][c];
-      if (p) this.drawPiece(ctx, p, now, { r, c });
+      if (!p) continue;
+      if (p.popAt >= 0) lifted = true;
+      else this.drawPiece(ctx, p, now, { r, c });
     }
+    if (lifted) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const p = this.grid[r][c];
+      if (p && p.popAt >= 0) this.drawPiece(ctx, p, now, { r, c });
+    }
+    if (!this.reducedMotion && this.phase==="idle") this.emotions.neighbours.heart(ctx,now);
     // Portals belong to the board, not to the moving animal on top.
     for (const pair of this.portals) {
       for (const kind of ["in", "out"] as const) {
@@ -2073,7 +2107,9 @@ export class Game {
       }
     }
 
-    if (this.hint && this.phase === "idle" && this.overlay === "none" && this.aimMode === "none") {
+    // Keep the destination ring, but leave the toy's face clear in flight.
+    const hopping = this.selected !== null && !this.reducedMotion && now-this.selectedAt < HOP_MS;
+    if (!hopping && this.hint && this.phase === "idle" && this.overlay === "none" && this.aimMode === "none") {
       const [a, b] = this.hint;
       ctx.save();
       ctx.translate((this.cx(a) + this.cx(b)) / 2, (this.cy(a) + this.cy(b)) / 2);
@@ -2102,8 +2138,19 @@ export class Game {
     // The render budget must never influence the random sequence for drops.
     const stride = Math.max(1, Math.ceil(this.particles.length / (this.fusion ? 64 : 140)));
     for (let k = 0; !this.reducedMotion && k < this.particles.length; k += stride) {
-      const pt = this.particles[k];
+      // Vary the offset within each group so a stride of 10 doesn't hide
+      // every star when many identical bursts fire at the same instant.
+      const offset = stride === 1 ? 0 : Math.floor(((k / stride) * .618034 % 1) * stride);
+      const pt = this.particles[Math.min(k + offset, this.particles.length - 1)];
       if (pt.delay > 0) continue;
+      if (pt.emitAt !== undefined) {
+        if (pt.life <= 0) continue;
+        ctx.save();
+        ctx.globalAlpha = this.fusion ? .54 : stride > 1 ? .77 : 1;
+        drawBurstParticle(ctx,pt);
+        ctx.restore();
+        continue;
+      }
       const q = clamp(pt.life / pt.max, 0, 1);
       const grow = q < 0.18 ? easeOutBack(q / 0.18) : 1 - 0.45 * ((q - 0.18) / 0.82);
       ctx.save();
@@ -2254,7 +2301,7 @@ export class Game {
       y: cyp,
       text: "+" + gained,
       color: hit >= 7 || n > 30 ? "#B96804" : hit >= 4 || n >= 12 ? "#7744CC" : "#DC386E",
-      t0: this.time + (this.fusion ? 100 : 25),
+      t0: this.time + (this.reducedMotion ? 25 : (this.phase === "bonus" ? BONUS_POP_MS : POP_MS) * releaseAt),
       life: big ? 735 : 615,
       size: big ? Math.min(31, 22 + hit * 1.6 + (n >= 12 ? 3 : 0)) : 18,
       style: big ? "combo" : "score",

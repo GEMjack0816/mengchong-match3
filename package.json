@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "art:board": "node scripts/render-board.mjs",
     "build": "tsc -b && vite build",
     "portable": "tsc -b && vite build --mode portable && node scripts/portable.mjs",
     "preview": "vite preview",

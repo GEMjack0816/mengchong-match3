@@ -5,7 +5,7 @@ import { FusionPractice } from "./components/FusionPractice";
 import { Victory } from "./components/Victory";
 import { ChapterMapModal } from "./components/ChapterMapModal";
 import { ChapterScene } from "./components/ChapterScene";
-import { AnimalAvatar, ObstacleIcon } from "./components/AnimalAvatar";
+import { BoardPet, ObstacleIcon } from "./components/AnimalAvatar";
 import { DailyQuestModal } from "./components/DailyQuestModal";
 import { WalletAmount } from "./components/Icons";
 import { BoardNavIcon, DailyNavIcon, HouseNavIcon, MapNavIcon, SoundIcon, ItemIcon } from "./components/NavIcons";
@@ -13,6 +13,7 @@ import { PetHouseModal } from "./components/PetHouseModal";
 import { Sfx } from "./game/audio";
 import { TUTORIALS, chapterOf } from "./game/chapters";
 import { Game } from "./game/engine";
+import { releaseAt } from "./game/plushPop";
 import {
   COMPANION_LOSE,
   addShard,
@@ -33,7 +34,7 @@ import {
 } from "./game/petHouseData";
 import { loadSave, makeRunId, writeSave } from "./game/storage";
 import type { CollectFly, DailyState, Goal, Hud, ItemId, Mode, PendingClear, PetHouseState, RarePetId, SaveData } from "./game/types";
-import { CELL, ITEM_META, LOGICAL, MAX_LEVEL, N, PALETTES, SKILL_MAX, isChallengeLevel, localDateKey } from "./game/types";
+import { CELL, ITEM_META, LOGICAL, MAX_LEVEL, N, PALETTES, POP_MS, SKILL_MAX, isChallengeLevel, localDateKey } from "./game/types";
 import { useGrokTheme } from "./theme";
 
 function goalLabel(kind: Goal["kind"], t: number, left: number): string {
@@ -294,12 +295,18 @@ export default function AnimalMatchGame() {
         const toX = slotRect ? slotRect.left - wrapRect.left + slotRect.width / 2 : wrapRect.width / 2;
         const toY = slotRect ? slotRect.top - wrapRect.top + slotRect.height / 2 : -36;
         const id = flyId.current++;
-        setFlies((prev) => [...prev, { id, kind: info.kind, t: info.t, fromX, fromY, goalIndex: info.goalIndex, toX, toY }]);
-        window.setTimeout(() => {
-          setFlies((prev) => prev.filter((f) => f.id !== id));
-          setGoalPulse(info.goalIndex);
-          window.setTimeout(() => setGoalPulse(-1), 280);
-        }, 520);
+        const launch = () => {
+          if (game.reducedMotion) return;
+          setFlies((prev) => [...prev, { id, kind: info.kind, t: info.t, fromX, fromY, goalIndex: info.goalIndex, toX, toY }]);
+          window.setTimeout(() => {
+            setFlies((prev) => prev.filter((f) => f.id !== id));
+            setGoalPulse(info.goalIndex);
+            window.setTimeout(() => setGoalPulse(-1), 280);
+          }, 520);
+        };
+        // Let the toy jump before its miniature flies to the HUD.
+        if (info.kind === "animal" && game.phase !== "bonus") game.after(POP_MS * releaseAt, launch);
+        else launch();
       },
       onMatchXp: (counts) => {
         const nextPets = houseRef.current.pets.map((p, i) => (counts[i] ? applyPetXp(p, counts[i] * 2).pet : p));
@@ -397,6 +404,7 @@ export default function AnimalMatchGame() {
     if (!ctx) return;
     let raf = 0;
     let last = performance.now();
+    let renderTime = last;
     let needsPaint = true;
     const resize = (): void => {
       const rect = canvas.getBoundingClientRect();
@@ -431,7 +439,8 @@ export default function AnimalMatchGame() {
     window.addEventListener("pagehide", onHide);
     window.addEventListener("beforeunload", onHide);
     const loop = (now: number): void => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const elapsed = Math.max(0, now - last);
+      const dt = Math.min(0.05, elapsed / 1000);
       last = now;
       // A rotation clears the canvas even when it sits behind a modal.
       if (!needsPaint && (helpRef.current?.open || roomOrMap.current) && game.phase === "idle") {
@@ -439,11 +448,14 @@ export default function AnimalMatchGame() {
         return;
       }
       resize();
-      game.update(now, dt);
+      // Match the practice board's 50 ms step limit during a move. A slow
+      // frame must not skip straight from compression to the new row.
+      renderTime += game.phase === "busy" && !game.reducedMotion ? dt * 1000 : elapsed;
+      game.update(renderTime, dt);
       const scale = canvas.width / LOGICAL;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       ctx.clearRect(0, 0, LOGICAL, LOGICAL);
-      game.draw(ctx, now);
+      game.draw(ctx, renderTime);
       needsPaint = false;
       raf = requestAnimationFrame(loop);
     };
@@ -1004,7 +1016,7 @@ export default function AnimalMatchGame() {
       <ChapterScene chapter={chapter} />
       <div className="top-row">
         <div className="game-logo" aria-label="萌宠消消乐">
-          <AnimalAvatar t={0} size={42} />
+          <BoardPet t={0} size={42} />
           {"萌宠消消乐".split("").map((ch,i) => <span key={i}>{ch}</span>)}
         </div>
         <div className="top-actions">
@@ -1065,7 +1077,7 @@ export default function AnimalMatchGame() {
                     data-urgent={!done && urgentGoals ? "1" : "0"}
                   >
                     {g.kind === "animal" ? (
-                      <AnimalAvatar t={g.t} size={22} accessory={house.pets[g.t]?.worn ?? "none"} level={house.pets[g.t]?.level ?? 1} />
+                      <BoardPet t={g.t} size={22} accessory={house.pets[g.t]?.worn ?? "none"} level={house.pets[g.t]?.level ?? 1} />
                     ) : (
                       <ObstacleIcon kind={g.kind} size={20} />
                     )}
@@ -1120,7 +1132,7 @@ export default function AnimalMatchGame() {
               } as CSSProperties
             }
           >
-            {f.kind === "animal" ? <AnimalAvatar t={f.t} size={28} /> : <ObstacleIcon kind={f.kind} size={24} />}
+            {f.kind === "animal" ? <BoardPet t={f.t} size={23} accessory={house.pets[f.t]?.worn} /> : <ObstacleIcon kind={f.kind} size={24} />}
           </span>
         ))}
         {hud.celebrate && <div className="celebrate-layer" data-testid="celebrate-layer" aria-hidden />}
@@ -1135,7 +1147,7 @@ export default function AnimalMatchGame() {
           <div className="overlay" data-result="lose">
             <div className="overlay-card" data-testid="lose-modal">
                 <div className="lose-companion" data-testid="lose-companion">
-                  <AnimalAvatar t={house.companionPet} size={44} accessory={companion.worn} level={companion.level} mood="cute" />
+                  <BoardPet t={house.companionPet} size={44} accessory={companion.worn} level={companion.level} mood="cute" />
                   <div>
                     <div className="overlay-title">{loseGoals.length === 1 ? "还差最后一项目标" : "第 " + hud.level + " 关 · 步数用完了"}</div>
                     <div className="muted">{COMPANION_LOSE[house.companionPet % COMPANION_LOSE.length]}</div>
@@ -1145,7 +1157,7 @@ export default function AnimalMatchGame() {
                   {loseGoals.length === 0 && <div>步数用完了，再试一次吧</div>}
                   {loseGoals.map((g) => (
                     <div key={g.kind + g.t} className="lose-item">
-                      {g.kind === "animal" ? <AnimalAvatar t={g.t} size={24} /> : g.kind === "score" ? <span>⭐</span> : <ObstacleIcon kind={g.kind} size={22} />}
+                      {g.kind === "animal" ? <BoardPet t={g.t} size={24} /> : g.kind === "score" ? <span>⭐</span> : <ObstacleIcon kind={g.kind} size={22} />}
                       <span>{loseGoals.length > 2 ? goalLabel(g.kind, g.t, g.left).replace("还差 ", "") : goalLabel(g.kind, g.t, g.left)}</span>
                     </div>
                   ))}
@@ -1261,7 +1273,7 @@ export default function AnimalMatchGame() {
               在步数用完前完成收集和分数目标。{hud.level < 5 ? "找不到下一步时，点「提示」看看金框。" : hud.level <= 20 ? "在冰格消除才能破冰。标有 2 的厚冰要消除两次，小锤子可以直接敲碎。" : chapter.preview}
             </p>}
             <div className="skill-note">
-              <AnimalAvatar t={house.companionPet} size={42} />
+              <BoardPet t={house.companionPet} size={42} />
               <span><b>{skill.name}</b>消除萌宠蓄能，满格后点爪印。{skill.description}。</span>
             </div>
           </div>}

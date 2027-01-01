@@ -5,7 +5,7 @@ import type { Hud, PetHouseState, RarePetId } from "../game/types";
 import { isChallengeLevel } from "../game/types";
 import { chapterOf } from "../game/chapters";
 import { CoinIcon, FishIcon } from "./Icons";
-import { AnimalAvatar } from "./AnimalAvatar";
+import { BoardPet } from "./AnimalAvatar";
 import { STOPS } from "./JourneyArt";
 
 interface Props {
@@ -89,7 +89,7 @@ export function Victory({ hud, house, reward, firstClear, sound, covered, onMap,
           <circle cx="95" cy="39" r="36" fill="#FFCB57" stroke="#FFF6CD" strokeWidth="3"/>
           <circle cx="95" cy="39" r="31" fill="#FFF6C5"/>
         </svg>
-        <AnimalAvatar t={pet} size={60} accessory={buddy.worn} level={buddy.level} mood="cute"/>
+        <BoardPet t={pet} size={60} accessory={buddy.worn} level={buddy.level} mood="cute"/>
       </div>
       <div className="victory-ribbon"><strong>{title}</strong></div>
       <div className="victory-content">

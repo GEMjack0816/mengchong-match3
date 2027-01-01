@@ -1,7 +1,6 @@
 import { growthStage, type AccessoryId, type RarePetId } from "./types";
 
-// Each portrait fits a 100-unit square. Use the same self-contained artwork
-// in the board renderer, the room, the map, and the exported group photo.
+// Illustrated room, map and board fallback use self-contained 100-unit portraits.
 export type Expression = "open" | "laugh" | "blink" | "wink";
 
 // Warm top light, local colour, reflected bottom light and a darker contact edge.

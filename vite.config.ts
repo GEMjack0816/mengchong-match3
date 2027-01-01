@@ -6,6 +6,7 @@ export default defineConfig(({mode}) => ({
   base: "./",
   build: mode === "portable" ? {
     outDir: "dist/portable",
+    assetsInlineLimit: 1024 * 1024,
     modulePreload: false,
     rolldownOptions: { output: { codeSplitting: false } },
   } : {},

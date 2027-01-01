@@ -1360,9 +1360,10 @@ canvas {
 
 @keyframes fly-collect {
   0% {
-    transform: translate(-50%, -50%) scale(1);
-    opacity: 1;
+    transform: translate(-50%, -65%) scale(.35);
+    opacity: 0;
   }
+  18% { opacity: 1; }
   70% {
     transform: translate(calc(-50% + var(--tx) * 0.7), calc(-50% + var(--ty) * 0.35 - 28px)) scale(1.08);
     opacity: 1;

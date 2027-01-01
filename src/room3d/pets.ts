@@ -10,17 +10,18 @@ export const rareKinds = { sakuraFold:1, starUnicorn:0,honeyPudding:2,auroraFox:
 const ink="#401e31";
 const milk="#fff7e7";
 
-function costume(a:Clay, kind:AccessoryId, rare?:RarePetId) {
+function costume(a:Clay, kind:AccessoryId, frog:boolean, rare?:RarePetId) {
   if(kind==="scarf") {
     a.ring("#f55279",[0,-.53,0],.44,.093,[1,.93,1]);
     a.box("#f55279",[.27,-.68,.416],[.18,.37,.073],.042,[0,0,.29]);
   }
   if(kind==="sunglasses") {
+    const y=frog?.398:.014, x=frog?.37:.335, z=frog?.606:.66;
     for(const d of sides) {
-      a.box("#211936",[d*.335,.008,.605],[.51,.29,.12],.06,[0,d*.32,0]);
-      a.cord("#805c9c",[[d*.33,.08,.674],[d*.25,-.018,.7]],.016);
+      a.box("#211936",[d*x,y,z],[.51,.327,.118],.06,[0,d*(frog?.055:.27),0]);
+      a.cord("#ac93c0",[[d*x,y+.083,z+.067],[d*(x-.083),y-.014,z+(frog?.067:.086)]],.017);
     }
-    a.box("#2d2644",[0,.06,.67],[.24,.047,.04]);
+    a.box("#2d2644",[0,y+.044,z+.04],[frog?.3:.24,.054,.058]);
   }
   if(kind==="crown"){
     a.cylinder("#ffad26",[0,.629,0],.31,.26,.17);
@@ -32,12 +33,13 @@ function costume(a:Clay, kind:AccessoryId, rare?:RarePetId) {
     a.dot("#f95585",[0,.651,.29],.061);
   }
   if(kind==="strawberry"){
-    a.ball("#fd3d61",[.39,.43,.42],[.21,.24,.164],[.03,.3,-.43],-.25);
-    for(const d of sides) a.ball("#58b24b",[.42+d*.09,.628,.475],[.13,.063,.09],[0,0,-d*.29]);
-    for(const d of [-1,0,1]) a.dot("#fff3a7",[.41+.088*d,.425-.088*(d===0?1:0),.57],.024);
+    const y=frog?.753:.43;
+    a.ball("#fd3d61",[.39,y,.42],[.21,.24,.164],[.03,.3,-.43],-.25);
+    for(const d of sides) a.ball("#58b24b",[.42+d*.09,y+.198,.475],[.13,.063,.09],[0,0,-d*.29]);
+    for(const d of [-1,0,1]) a.dot("#fff3a7",[.41+.088*d,y-.005-.088*(d===0?1:0),.57],.024);
   }
-  if(kind==="bow") a.bow("#fc4e83",.42,.455,.39,.235);
-  if(kind==="sakuraClip"||rare==="sakuraFold") a.flower("#ff699b",.38,.45,.39,.235);
+  if(kind==="bow") a.bow("#fc4e83",.42,frog?.68:.455,.39,.235);
+  if(kind==="sakuraClip"||rare==="sakuraFold") a.flower("#ff699b",.38,frog?.729:.45,.39,.235);
   if(kind==="rainbowBow") a.bow("#63d3ee",0,-.579,.48,.21);
   if(kind==="moonHat"){
     a.ball("#7654ba",[0,.59,0],[.447,.336,.389],[0,0,-.23],.38);
@@ -56,7 +58,7 @@ function costume(a:Clay, kind:AccessoryId, rare?:RarePetId) {
   if(rare==="auroraFox") a.heart("#f786eb",0,.31,.582,.144);
 }
 
-export function makePet(parent:T.Object3D,paint:Paint,t:number,wear:AccessoryId,expression:ExpressionId,rare?:RarePetId) {
+export function makePet(parent:T.Object3D,paint:Paint,t:number,wear:AccessoryId,expression:ExpressionId,rare?:RarePetId,articulate=false) {
   const fur=rare?rareColors[rare]:coats[t], cream=bellies[t];
   const bunny=t===0, cat=t===1, bear=t===2, frog=t===3, duck=t===4, fox=t===5;
   const root=part(parent);
@@ -114,12 +116,26 @@ export function makePet(parent:T.Object3D,paint:Paint,t:number,wear:AccessoryId,
   });
 
   // Head, inner ears, fluffy cheeks and tufts are solids, even in profile.
+  // The studio poses the ear roots separately. Keep the room's single head
+  // mesh when the parts never move independently.
+  const ears:T.Group[]=[];
+  function movable(x:number,y:number,build:(piece:Clay)=>void) {
+    if(!articulate){build(a);return;}
+    const joint=part(face,x,y,0);
+    const piece=new Clay(paint.velvet);
+    build(piece);
+    piece.pile(610);
+    piece.mesh(joint).position.set(-x,-y,0);
+    ears.push(joint);
+  }
   a.face(fur,t);
   if(bunny) {
     for(const d of sides){
       const angle=d>0?-.29:.17;
-      a.ball(fur,[d*.349,.757,-.049],[.21,d>0?.552:.612,.187],[.09,0,angle]);
-      a.ball("#ffa6bb",[d*.361,.833,.065],[.126,d>0?.399:.457,.093],[.09,0,angle]);
+      movable(d*.27,.44,p=>{
+        p.ball(fur,[d*.349,.757,-.049],[.21,d>0?.552:.612,.187],[.09,0,angle]);
+        p.ball("#ffa6bb",[d*.361,.833,.065],[.126,d>0?.399:.457,.093],[.09,0,angle]);
+      });
     }
 
   }
@@ -129,8 +145,10 @@ export function makePet(parent:T.Object3D,paint:Paint,t:number,wear:AccessoryId,
       const h=bear?.27:fox?.463:.377;
       const y=bear?.471:fox?.56:.485;
       const ear=rare==="sakuraFold"?.7:.98;
-      a.ball(fur,[d*.543,y,-.07],[bear?.291:.251,h*ear,.213],[0,0,angle],bear?0:.33);
-      a.ball(earLinings[t],[d*.566,y+.036,.044],[.163,h*.69*ear,.119],[0,0,angle],bear?0:.32);
+      movable(d*.409,.333,p=>{
+        p.ball(fur,[d*.543,y,-.07],[bear?.291:.251,h*ear,.213],[0,0,angle],bear?0:.33);
+        p.ball(earLinings[t],[d*.566,y+.036,.044],[.163,h*.69*ear,.119],[0,0,angle],bear?0:.32);
+      });
       if(fox) {
         a.ball(milk,[d*.66,-.189,.109],[.231,.103,.156],[.02,0,d*.31],.04);
         a.ball(milk,[d*.661,-.236,.092],[.193,.116,.17],[0,0,d*.6]);
@@ -150,14 +168,17 @@ export function makePet(parent:T.Object3D,paint:Paint,t:number,wear:AccessoryId,
       a.ball(fur,[d*.371,.382,.162],[.331,.328,.31]);
       a.ball("#fffbeb",[d*.37,.415,.344],[.196,.196,.203]);
       a.dot("#359565",[d*.083,.061,.642],.024);
-      a.ball("#59b65a",[d*.095,.733,.028],[.078,.14,.05],[.09,0,-d*.93]);
+      movable(0,.66,p=>p.ball("#59b65a",[d*.095,.733,.028],[.078,.14,.05],[.09,0,-d*.93]));
     }
     a.cord("#448b42",[[0,.63,0],[0,.71,.015]],.022);
   }
+  const mouth=articulate?new Clay(paint.velvet):a;
   if(duck) {
-    for(const d of [-1,0,1]) a.ball("#ffbf23",[d*.103,.673,0],[.069,d?.128:.17,.09],[0,0,-d*.52]);
-    a.ball("#f66c20",[0,-.191,.645],[.207,.084,.139]);
-    a.ball("#ff9528",[0,-.13,.671],[.253,.078,.191]);
+    movable(0,.59,p=>{
+      for(const d of [-1,0,1]) p.ball("#ffbf23",[d*.103,.673,0],[.069,d?.128:.17,.09],[0,0,-d*.52]);
+    });
+    mouth.ball("#f66c20",[0,-.191,.645],[.207,.084,.139]);
+    mouth.ball("#ff9528",[0,-.13,.671],[.253,.078,.191]);
   }
   a.pile(610);
   if(bunny && wear==="none") a.flower("#fff9e6",.435,.461,.39,.196);
@@ -170,11 +191,12 @@ export function makePet(parent:T.Object3D,paint:Paint,t:number,wear:AccessoryId,
   if(!frog && !duck){
     const z=bear?.68:.654;
     a.ball(bunny?"#ba5261":bear?"#452330":"#74323f",[0,-.114,z],[bear?.099:.071,bear?.061:.045,.041],[0,0,0],-.26);
-    a.cord(ink,[[0,-.136,z],[0,-.179,z]],.014);
-    for(const d of sides) a.cord(ink,[[0,-.171,z],[d*.037,-.213,z-.003],[d*.092,-.217,z-.007],[d*.136,-.18,z-.017]],.016);
+    mouth.cord(ink,[[0,-.136,z],[0,-.179,z]],.014);
+    for(const d of sides) mouth.cord(ink,[[0,-.171,z],[d*.037,-.213,z-.003],[d*.092,-.217,z-.007],[d*.136,-.18,z-.017]],.016);
   }
-  if(frog) a.cord("#356444",[[-.20,-.09,.637],[-.091,-.148,.643],[0,-.153,.647],[.091,-.148,.643],[.20,-.09,.637]],.022);
-  costume(a,wear,rare);
+  if(frog) mouth.cord("#356444",[[-.20,-.09,.637],[-.091,-.148,.643],[0,-.153,.647],[.091,-.148,.643],[.20,-.09,.637]],.022);
+  const smile=articulate?mouth.mesh(face):undefined;
+  costume(a,wear,frog,rare);
   a.mesh(face);
 
   const eyes=sides.map(d=>{
@@ -207,7 +229,7 @@ export function makePet(parent:T.Object3D,paint:Paint,t:number,wear:AccessoryId,
   const ring = new Clay(paint.lit);
   ring.ring("#fff9bb",[0,.018,0],.739,.021,[1,.8,1]);
   const highlight=ring.mesh(root);
-  return { root,body,face,eyes,arms,feet,tail,shade,highlight,expression };
+  return { root,body,face,eyes,ears,smile,arms,feet,tail,shade,highlight,expression };
 }
 
 export type Puppet = ReturnType<typeof makePet>;

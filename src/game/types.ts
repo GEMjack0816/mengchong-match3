@@ -55,6 +55,8 @@ export interface Tween {
 }
 
 export interface Particle {
+  emitAt?: number;
+  coat?: number;
   x: number;
   y: number;
   vx: number;
@@ -379,13 +381,6 @@ export interface CollectFly {
   fromX: number;
   fromY: number;
   goalIndex: number;
-}
-
-export interface IdleAnim {
-  cell: number;
-  kind: number;
-  t0: number;
-  dur: number;
 }
 
 export const N = 8;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { COMPANION_CHEERS, companionSkill } from "../game/petHouseData";
 import { PALETTES, SKILL_MAX, type Hud, type PetHouseState } from "../game/types";
-import { AnimalAvatar } from "./AnimalAvatar";
+import { BoardPet } from "./AnimalAvatar";
 
 const greetings = [
   ["耳朵痒痒的，再摸一下！", "蹦蹦！送你一颗草莓心"],
@@ -82,7 +82,7 @@ export function CompanionDock({ hud, house, onPet, onSkill, children }: Props) {
       <button type="button" className="pet-touch" data-testid="pet-touch"
         disabled={!canTouch} aria-label={"摸摸" + name} onClick={petCompanion}>
         <span key={reaction + beats} className="pet-motion">
-          <AnimalAvatar t={index} size={48} accessory={pet.worn} level={pet.level}
+          <BoardPet t={index} size={48} accessory={pet.worn} level={pet.level}
             mood={reaction === "pet" ? "pet" : reaction && reaction !== "bounce" ? "cute" : "idle"} />
           {(reaction === "pet" || showChain || casting) && <span aria-hidden className="pet-sparks">
             <i>{reaction === "pet" ? "♥" : "✦"}</i><i>✦</i><i>♥</i>

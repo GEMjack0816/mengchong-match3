@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react";
+import { useSyncExternalStore, type CSSProperties } from "react";
+import { poses, sheetFor } from "../game/plushTiles";
 import type { AccessoryId, GoalKind, RarePetId } from "../game/types";
 import { growthStage } from "../game/types";
 import { portraitUri } from "../game/portraits";
@@ -56,6 +57,26 @@ export function AnimalAvatar({ t, seated = false, size = 36, accessory = "none",
       {seated ? <Plush src={src} t={t}/> : <image href={src} width="100" height="100" />}
       {mood === "pet" && <path d="M85 14C74 -1 61 17 85 30C109 17 96 -1 85 14" fill="#FF3679" stroke="white" strokeWidth="3" />}
       {mood === "sleep" && <text x={69} y={22} fontSize={20} fontWeight="bold" fill="#6243AD">Zz</text>}
+    </svg>
+  );
+}
+
+// Mirror the board's tile in the HUD, including the currently worn outfit.
+// The illustrated room still uses its self-contained SVGs for photo export.
+export function BoardPet(props: Omit<Props,"seated">) {
+  const {t,size=36,accessory="none",level=1,mood="idle",dimmed}=props;
+  const sheet=sheetFor(accessory);
+  const loaded=useSyncExternalStore(notify=>{
+    sheet?.addEventListener("load",notify);
+    return ()=>sheet?.removeEventListener("load",notify);
+  },()=>!!sheet?.naturalWidth);
+  if(!sheet || !loaded)return <AnimalAvatar {...props}/>;
+  const row=poses.indexOf(mood==="sleep"?"blink":mood==="cute"||mood==="pet"?"laugh":"open");
+  return (
+    <svg viewBox="0 0 100 100" style={{display:"block",width:size,height:size,overflow:"hidden",opacity:dimmed?.55:1}}
+      aria-hidden data-accessory={accessory} data-stage={growthStage(level)} data-plush={t}>
+      <image href={sheet.src} width={600} height={poses.length*100} x={-100*t} y={-100*row}/>
+      {mood==="pet" && <path d="M85 14C74 -1 61 17 85 30C109 17 96 -1 85 14" stroke="white" strokeWidth="3" fill="#FF3679"/>}
     </svg>
   );
 }

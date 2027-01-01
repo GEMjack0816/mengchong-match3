@@ -1,12 +1,12 @@
 import type { AccessoryId } from "./types";
+import { drawPlush, type Pose } from "./plushTiles";
 import { portraitTile } from "./portraits";
 
 export interface DrawAnimalOpts {
   special?: boolean;
   selected?: boolean;
   accessory?: AccessoryId;
-  idleKind?: number;
-  idleQ?: number;
+  pose?: Pose;
   stage?: number;
 }
 
@@ -300,32 +300,11 @@ export function blush(ctx: CanvasRenderingContext2D, x: number, y: number, rx: n
   }
 }
 
-function applyIdle(ctx: CanvasRenderingContext2D, t: number, R: number, idleKind: number, idleQ: number): { blink: boolean; happy: boolean; puff: number } {
-  const wave = Math.sin(idleQ * Math.PI);
-  let blink = false;
-  let happy = false;
-  let puff = 0;
-  if (idleKind <= 0 || idleQ <= 0 || idleQ >= 1) return { blink, happy, puff };
-  if (t === 0) {
-    ctx.rotate(Math.sin(idleQ * Math.PI * 4) * 0.08 * wave);
-  } else if (t === 1) {
-    happy = idleQ > 0.2 && idleQ < 0.8;
-  } else if (t === 2) {
-    ctx.translate(0, wave * R * 0.06);
-    happy = idleQ > 0.35 && idleQ < 0.75;
-  } else if (t === 3) {
-    blink = idleQ > 0.25 && idleQ < 0.45;
-    puff = wave;
-  } else if (t === 4) {
-    ctx.translate(Math.sin(idleQ * Math.PI * 6) * R * 0.04, 0);
-  } else {
-    blink = idleQ > 0.3 && idleQ < 0.5;
-    ctx.rotate(Math.sin(idleQ * Math.PI * 2) * 0.06 * wave);
-  }
-  return { blink, happy, puff };
+export function plushSize(radius:number,level:number,special:boolean) {
+  return radius * (special ? 2.39 : level >= 4 ? 3.22 : level > 1 ? 3.16 : 3.09);
 }
 
-/** Draws an animal face centered at (0,0) roughly within radius R. */
+/** Paint one plush pose, keeping the illustrated face as a loading/error fallback. */
 export function drawAnimal(
   ctx: CanvasRenderingContext2D,
   t: number,
@@ -335,13 +314,22 @@ export function drawAnimal(
   opts: DrawAnimalOpts = {},
 ): void {
   ctx.save();
-  const idle = applyIdle(ctx, t, R, opts.idleKind ?? 0, opts.idleQ ?? 0);
-  const state = opts.selected ? "wink" : happy || idle.happy ? "laugh" : blink || idle.blink ? "blink" : "open";
+  const state = opts.selected ? "wink" : happy ? "laugh" : blink ? "blink" : "open";
   const level = opts.stage ?? 1;
-  const sprite = portraitTile(t, state, level, opts.accessory ?? "none");
-  const size = R * (opts.special ? 2.32 : level >= 4 ? 3.21 : level > 1 ? 3.15 : 3.09);
-  ctx.scale(1 + idle.puff * .05, 1 - idle.puff * .03);
-  if (sprite.width) ctx.drawImage(sprite, -size / 2, -size / 2 - (t === 4 || t === 3 ? 1 : 0), size, size);
+  const wear = opts.accessory ?? "none";
+  const size = plushSize(R,level,!!opts.special);
+  const pose = opts.pose ?? state;
+  if (!drawPlush(ctx,t,pose,wear,size)) {
+    const sprite = portraitTile(t, state, level, wear);
+    if (sprite.width) ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
+  } else if (level >= 4 && !opts.special) {
+    sparklePath(ctx,-size*.34,-size*.34,size*.11);
+    ctx.lineWidth=1.3;
+    ctx.strokeStyle="#fff8e1";
+    ctx.stroke();
+    ctx.fillStyle="#ffca2f";
+    ctx.fill();
+  }
   ctx.restore();
 }
 
